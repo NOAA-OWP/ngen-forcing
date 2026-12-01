@@ -75,6 +75,7 @@ FORCING_ANA_SRC: dict[int | str, Source] = {
     26: (HRRRSubhourlyAnADownloader, Region.CONUS),
     "supp1": (MRMSRadarOnlyDownloader, Region.CONUS),
     "supp2": (MRMSMultiSensorDownloader, Region.CONUS),
+    "supp5": (MRMSMultiSensorDownloader, Region.PUERTO_RICO),
     "supp6": (MRMSMultiSensorDownloader, Region.HAWAII),
     "supp10": (MRMSMultiSensorDownloader, Region.ALASKA),
     "supp11": (StageIVDownloader, Region.ALASKA),

@@ -94,6 +94,7 @@ Registered in `FORCING_ANA_SRC`:
 | **26** | CONUS | HRRR 15-minute f01 | `HRRRSubhourlyAnADownloader` |
 | **supp1** | CONUS | MRMS Radar-Only QPE | `MRMSRadarOnlyDownloader` |
 | **supp2** | CONUS | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp5** | Puerto Rico | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp6** | Hawaii | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp10** | Alaska | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
@@ -101,7 +102,7 @@ Registered in `FORCING_ANA_SRC`:
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
-Identifiers without an entry (for example 22, `supp5`) are skipped with a warning.
+Identifiers without an entry (for example 22, `supp30`) are skipped with a warning.
 
 > **`supp11` / `supp12`**: the engine reads these as one `"<Stage IV dir>,<MRMS dir>"` input, so they must be the only `SuppPcp` option. Stage IV is downloaded into the first `SuppPcpDirectories` entry and MRMS MultiSensor (Alaska or CONUS) into the second, under `MultiSensor_QPE_01H_PassN/YYYYMMDD/`.
 >
