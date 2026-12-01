@@ -1,24 +1,213 @@
-# Overview
-This directory contains a series of scripts for each NWM domain subdirectory (CONUS, Alaska, Puerto Rico, Hawaii) that encompasses the required meteorological forcing data products needed for each regional NWMv3.0 operational configuration setup. Each script is a particular meteorlogical forcing data product that is available to download off the NOMADS server. Availability of each meteorlogical forcing data product varies, but a user can generally extract at least the last 24 hours of previous data products or forecast cycles available. 
+# Forcing Extraction Workflow
 
-# Setting Up Required Python Environment to Execute Forcing Extraction Scripts Using Anaconda
-conda env create --name forcing_extraction --file=environment.yml
+The `Forcing_Extraction_Scripts` subsystem provides modular downloaders for retrieving and staging atmospheric and hydrologic model forcing data required by the National Water Model v4 (NWMv4) NextGen framework.
 
-# Script Execution Example and Argument Descriptions
+---
 
-#### Example ####
-python get_prod_GFS.py ./output --lookBackHours=24 --cleanBackHours=36 --lagBackHours=6
+## Architecture Overview
 
-#### Arguments to the Forcing Extraction Scripts ####
-* outDir (required) - Output directory pathway where the NOMADS data will be downloaded to
-* lookBackHours (optional) - How many hours to look back for forecast data cycles
-* cleanBackHours (optional) - Period between current time and the beginning of the lookback period to cleanout old data
-* lagBackHours (optional) - Wait at least this long back before searching for files
+There is one downloader class per source (model or observation product), in `sources/`, and each class is parameterized over the regions it covers:
 
+| Module | Classes | Regions |
+|:---|:---|:---|
+| `sources/gfs.py` | `GFSDownloader` | none (global) |
+| `sources/cfs.py` | `CFSv2Downloader` | none (global) |
+| `sources/hrrr.py` | `HRRRDownloader`, `HRRRAnADownloader`, `HRRRSubhourlyDownloader`, `HRRRSubhourlyAnADownloader` | CONUS, Alaska |
+| `sources/rap.py` | `RAPDownloader`, `RAPAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico |
+| `sources/nam.py` | `NAMNestDownloader`, `NAMNestAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico |
+| `sources/hiresw.py` | `HiResWARWDownloader` | Hawaii, Puerto Rico, Guam |
+| `sources/nbm.py` | `NBMDownloader`, `NBMAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam |
+| `sources/ndfd.py` | `NDFDDownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam (no QPF) |
+| `sources/stage_iv.py` | `StageIVDownloader` | CONUS (hourly), Alaska (6-hourly), Puerto Rico (hourly) |
+| `sources/mrms.py` | `MRMSMultiSensorDownloader`, `MRMSRadarOnlyDownloader`, `MRMSPrecipRateDownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam |
 
-#### Things to Keep in Mind ####
-* MRMS precipitation products only store the last 24 hours of satellite swath data.
-* At times, the server lags and scripts will take between 2-5 minutes to finally recieve the url request and download a given file.
-* National Blended Model (NWM) products do not have a presistent forecast cycle output file interval. Future changes will be coming however for NBM forecast products to always have hourly data.
-* HRRR data product output varies from region to region (Hourly - CONUS, 3-hourly Alaska)
-* AORC data downloading is not available in this repository currently for CONUS and Alaska domains. The Office of Water Prediction (OWP) is working on making a public data respository for these data products. Once they go online, we will update this repsoitory accordingly. 
+A class covers every region its source is published for upstream, whether or not a forcing identifier uses it yet; the tables below list the combinations that are registered.
+
+Each class lists its regions in `REGIONS`, a mapping from `Region` (`CONUS`, `ALASKA`, `HAWAII`, `PUERTO_RICO`, `GUAM`) to what differs for that region: directory and file-name tags, cycle hours, and so on. A downloader is constructed with a required `region=...` argument and reads its region's settings from `self.domain`; a region the source does not cover is rejected. The global models (GFS, CFSv2) have no regional variants and take `region=None`. Analysis and Assimilation (AnA) variants are separate classes from the forecast ones. The tables in `forcing_extraction.py` map each forcing identifier to a `(downloader class, Region)` pair, with `None` as the region of a global model.
+
+All downloaders inherit from `ForecastDownloader` (`forecast_download_base.py`), establishing a standard lifecycle across datasets:
+1. **Cycle Window Evaluation**: Computes lookback/lagback windows aligned to model operational cadences, optionally limited to the configured forecast horizon.
+2. **Cleanup**: Removes data of cycles older than the window (standalone runs only; never data the window needs).
+3. **Download**: Fetches each needed file with retries and timeouts, verifies the byte count (and the MD5 when the ETag is a plain MD5), and publishes it atomically. Interrupted transfers resume with `Range`/`If-Range`.
+4. **Availability Verification** (`check_file_availability: 1`): Sends `HTTP HEAD` requests instead of downloading and classifies each file as missing upstream, not downloaded, current, changed upstream, size mismatch, or without stored validators.
+
+### Change detection
+
+Each downloaded file gets a sidecar `.<name>.meta.json` recording the upstream `ETag`, `Last-Modified` and size. On later runs:
+
+- **Products rewritten upstream** (`mutable_upstream`: Stage IV, whose analyses are re-issued about 24 h after valid time, and NDFD) are revalidated with `If-None-Match` / `If-Modified-Since`; a `304 Not Modified` keeps the local file, a `200` replaces it. NDFD stores validators per valid-period part.
+- **Other products** are not requested again unless the local size disagrees with the recorded size. `--revalidate` forces conditional requests for them too.
+- If an existing file cannot be revalidated (for example the server is down, or NDFD now holds an issuance from another cycle), the existing file is kept.
+- A `404` for a cycle more than 48 h old is final and is not retried.
+
+File modification times are set from `Last-Modified`.
+
+`FixedFileDownloader` is the base of the observation products (MRMS, Stage IV), which have one or more fixed files per hour. NDFD additionally concatenates its valid-period bins into one GRIB2 file per field.
+
+A failed download raises `DownloadError`; the standalone command line and `forcing_extraction.py` exit with status 1.
+
+---
+
+## Registered Forecast Forcing Datasets (`AnAFlag: 0`)
+
+Registered in `FORCING_SRC` in `NextGen_Forcings_Engine_BMI/forcing_extraction.py`. Downloads are limited to the hours needed for `ForecastInputHorizons`.
+
+| Forcing ID | Region | Model / Product | Downloader class | Source Endpoint | Forecast Hours Available |
+|:---:|:---|:---|:---|:---|:---:|
+| **3** | (global) | GFS | `GFSDownloader` | AWS S3 (`noaa-gfs-bdp-pds`) | 1-384 |
+| **5** | CONUS | HRRR | `HRRRDownloader` | AWS S3 (`noaa-hrrr-bdp-pds`) | 0-48 (00/06/12/18Z), 0-18 otherwise |
+| **6** | CONUS | RAP (`pgrb` and `bgrb`) | `RAPDownloader` | AWS S3 (`noaa-rap-pds`) | 0-51 (03/09/15/21Z), 0-18 otherwise |
+| **7** | (global) | CFSv2 (members 01-04) | `CFSv2Downloader` | AWS S3 (`noaa-cfs-pds`) | 0-720, 6-hourly |
+| **8** | Hawaii | HIRESW WRF-ARW | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
+| **13** | Hawaii | NAM Nest Hawaii | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
+| **14** | Puerto Rico | NAM Nest Puerto Rico | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
+| **15** | Alaska | NAM Nest Alaska | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
+| **16** | Hawaii | NAM Nest Hawaii (radiation only) | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
+| **17** | Puerto Rico | NAM Nest Puerto Rico (radiation only) | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
+| **18** | Puerto Rico | HIRESW WRF-ARW | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
+| **19** | Alaska | Alaska HRRR | `HRRRDownloader` | AWS S3 (`noaa-hrrr-bdp-pds`) | 0-48 (00/06/12/18Z), 0-18 otherwise |
+| **24** | CONUS | NBM CONUS | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
+| **25** | CONUS | NDFD CONUS | `NDFDDownloader` | AWS S3 (`noaa-ndfd-pds`, latest issuance only) | Day 1-7 (QPF Day 1-3) |
+| **26** | CONUS | HRRR 15-minute | `HRRRSubhourlyDownloader` | AWS S3 (`noaa-hrrr-bdp-pds`) | 0-18 |
+| **supp8** | CONUS | NBM CONUS APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
+| **supp9** | Alaska | NBM Alaska APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
+| **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) | NOMADS HTTPS | 6-hourly analyses |
+| **supp12** | CONUS | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) | NOMADS HTTPS | hourly analyses |
+| **supp15** | Puerto Rico | NBM Puerto Rico APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
+
+> **Retired products**: NAM (forcings 13-17 and AnA 13/14) and HiResW Hawaii/Puerto Rico (8, 18) were retired on 2026-11-03 and replaced by RRFS ([SCN 26-47](https://www.weather.gov/media/notification/pdf_2026/SCN26-47_Updated_Retire_NAM_SREF_HREF_HiresW_NAM_MOS.aab.pdf), [SCN 26-48](https://www.weather.gov/media/notification/pdf_2026/scn26-048_Updated_RRFS_and_REFS_Implementation_aae.pdf)). Their downloaders still fetch cycles up to the last one (2026-11-03 06Z), for retrospective runs, and fail immediately for later cycles. HiResW Guam was not retired. The S3 NAM archive (`noaa-nam-pds`) holds the Alaska, Hawaii and Puerto Rico nests; HiResW Hawaii/Puerto Rico was only on NOMADS, which keeps about two days, so its history is not available from this source.
+
+---
+
+## Analysis & Assimilation Sources (`AnAFlag: 1`)
+
+Registered in `FORCING_ANA_SRC`:
+
+| Forcing ID | Region | Product | Downloader class |
+|:---:|:---|:---|:---|
+| **5** | CONUS | HRRR f01 | `HRRRAnADownloader` |
+| **6** | CONUS | RAP f01 (`pgrb` and `bgrb`) | `RAPAnADownloader` |
+| **13** | Hawaii | NAM Nest Hawaii f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
+| **14** | Puerto Rico | NAM Nest Puerto Rico f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
+| **19** | Alaska | Alaska HRRR | `HRRRDownloader` |
+| **20** | Alaska | Alaska HRRR f01-f04 | `HRRRAnADownloader` |
+| **26** | CONUS | HRRR 15-minute f01 | `HRRRSubhourlyAnADownloader` |
+| **supp1** | CONUS | MRMS Radar-Only QPE | `MRMSRadarOnlyDownloader` |
+| **supp2** | CONUS | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp5** | Puerto Rico | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp6** | Hawaii | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp10** | Alaska | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
+| **supp12** | CONUS | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
+| **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
+| **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
+
+Identifiers without an entry (for example 22, `supp30`) are skipped with a warning.
+
+> **`supp11` / `supp12`**: the engine reads these as one `"<Stage IV dir>,<MRMS dir>"` input, so they must be the only `SuppPcp` option. Stage IV is downloaded into the first `SuppPcpDirectories` entry and MRMS MultiSensor (Alaska or CONUS) into the second, under `MultiSensor_QPE_01H_PassN/YYYYMMDD/`.
+>
+> **`supp16`**: sub-hourly MRMS is downloaded under `<dir>/MRMS_SubHourly/YYYYMMDD/`, and hourly MultiSensor MRMS for bias correction under `<dir>/MRMS_Hourly/MultiSensor_QPE_01H_PassN_00.00/YYYYMMDD/`.
+>
+> **MRMS MultiSensor** for `supp2`, `supp6` and `supp10` is stored flat under `MultiSensor_QPE_01H_PassN_00.00/`.
+
+---
+
+## Configuration & Pipeline Integration
+
+Download parameters are set in the YAML configs in `BMI_NextGen_Configs/`:
+
+```yaml
+# Network resilience parameters
+max_download_attempts: 10
+download_attempt_interval: 10
+check_file_availability: 0
+
+# Forcing specification
+InputForcings: [25]                 # CONUS NDFD
+InputForcingDirectories: ["./data"] # NDFD files go to ./data/NDFD/YYYYMMDD/wgrbbul/ndfd_conus/
+ForecastInputHorizons: [10080]      # minutes (7 days)
+
+# Supplemental precipitation parameters
+SuppPcp: []
+SuppPcpDirectories: ''
+```
+
+## Preprocessing and Extraction Are Separate Steps
+
+A forcing engine run needs two things prepared from its configuration file, by two separate commands run from `NextGen_Forcings_Engine_BMI/`:
+
+| Step | Command | When to run |
+|:---|:---|:---|
+| ESMF mesh production | `python preprocessing_wrapper.py <config.yml>` | Once per mesh. It is idempotent: running it again for the same mesh produces the same result. |
+| Forcing extraction (downloads) | `python forcing_extraction.py <config.yml>` | For every cycle run, with the configuration of that cycle (`RefcstBDateProc`, `LookBack`, `ForecastInputHorizons`). |
+
+`preprocessing_wrapper.py` does not download anything, and `forcing_extraction.py` does not touch the mesh, so a cycle that reuses an existing mesh only needs the second command:
+
+```bash
+cd ngen-forcing/NextGen_Forcings_Engine_BMI
+
+# Once, when the mesh for a domain is first needed (requires the forcing engine environment, with ESMF)
+python preprocessing_wrapper.py ./BMI_NextGen_Configs/CONUS/Medium_Range_Blend/hydrofabric/config.yml
+
+# For each cycle run (the minimal forcing_extraction environment below is enough)
+python forcing_extraction.py ./BMI_NextGen_Configs/CONUS/Medium_Range_Blend/hydrofabric/config.yml
+```
+
+`forcing_extraction.py` exits with status 1 if a required file could not be downloaded, or, with `check_file_availability: 1`, if any file is missing upstream. Files already downloaded are not fetched again, so it can be re-run for the same cycle.
+
+## Example to Execute the Extraction
+
+Follow these steps from the root of the repository to set up the minimal environment and execute the extraction step end-to-end:
+
+```bash
+# 1. Navigate to the Forcing Extraction Script Directory
+cd ngen-forcing/NextGen_Forcings_Engine_BMI/Forcing_Extraction_Scripts
+
+# 2. Create the dedicated conda environment from the minimal specification
+conda env create -f environment.yml
+
+# 3. Activate the environment
+conda activate forcing_extraction
+
+# 4. Navigate into the BMI engine directory
+cd ../
+
+# 5. Execute the extraction with the target hydrofabric configuration
+python forcing_extraction.py ./BMI_NextGen_Configs/CONUS/Medium_Range_Blend/hydrofabric/config.yml
+```
+
+Individual downloaders can also be run directly from `NextGen_Forcings_Engine_BMI/`, naming the source (the class name without `Downloader`) and the region (global models take none):
+
+```bash
+python -m Forcing_Extraction_Scripts.download HRRR ./HRRR "2026-11-10 12:00:00" --region CONUS --lookBackHours 6
+python -m Forcing_Extraction_Scripts.download HRRR ./HRRR_AK "2026-11-10 12:00:00" --region Alaska
+python -m Forcing_Extraction_Scripts.download GFS ./GFS "2026-11-10 12:00:00"
+python -m Forcing_Extraction_Scripts.download --help        # lists the sources
+python -m Forcing_Extraction_Scripts.download NBM --help    # options and regions of one source
+```
+
+## Testing
+
+From `NextGen_Forcings_Engine_BMI/Forcing_Extraction_Scripts` (requires `pytest`):
+
+```bash
+python -m pytest tests            # offline tests; upstream servers are simulated
+python -m pytest tests --live     # also probe every downloader, in every region, against its live upstream server
+```
+
+The live probe can also be run on its own from `NextGen_Forcings_Engine_BMI/`. For each source and region it picks a recently published cycle, lists the files the downloader would fetch, and checks a sample of them with `HEAD` plus a ranged `GET` that must contain a GRIB2 message:
+
+```bash
+python -m Forcing_Extraction_Scripts.probe_sources                      # all sources and regions, three files each
+python -m Forcing_Extraction_Scripts.probe_sources HRRR "NBM[Alaska]" --all  # every HRRR region, and NBM for Alaska
+```
+
+`check_server_behavior` re-checks the assumptions the downloaders make about server metadata: that HEAD and GET agree, that `Content-Length` matches the bytes served, that an MD5-style ETag (plain or multipart) matches the content, that no transfer compression is applied, that the content is GRIB2 as named, and that conditional requests (`If-None-Match`, `If-Modified-Since`) and byte ranges (`Range`, `If-Range`) behave as the change detection above relies on. It downloads a sample of each product in full (up to `--max-mb`, default 64), and also notes whether each server would compress transfers if allowed to (the downloaders request identity encoding):
+
+```bash
+python -m Forcing_Extraction_Scripts.check_server_behavior                       # all sources and regions
+python -m Forcing_Extraction_Scripts.check_server_behavior GFS --max-mb 400
+python -m Forcing_Extraction_Scripts.check_server_behavior --url https://host/path/file.grib2
+```
+
+The downloaders report the same kinds of disagreement at run time: a body whose length differs from `Content-Length`, or whose content is not what its name says, is logged at ERROR as a server inconsistency and retried; so is an ETag/MD5 mismatch, a `304` that contradicts the request, or a `206` whose `Content-Range` does not continue the partial file.
