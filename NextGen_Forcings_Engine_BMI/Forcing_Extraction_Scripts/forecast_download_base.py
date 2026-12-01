@@ -332,6 +332,9 @@ class ForecastDownloader(ABC):
     mutable_upstream: bool = False
     #: A 404 for a cycle older than this many hours is final and is not retried.
     archived_after_hours: int = 48
+    #: How much later an Analysis and Assimilation (AnA) run's processing window is for this source.
+    #: The hourly observation products (MRMS, Stage IV) are shifted one hour.
+    ana_window_shift: typing.ClassVar[timedelta] = timedelta(0)
 
     def __init__(
         self,

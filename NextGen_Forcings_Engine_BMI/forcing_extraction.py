@@ -89,10 +89,6 @@ STAGE4_MRMS_SRC: dict[str, Source] = {
     "supp12": (MRMSMultiSensorDownloader, Region.CONUS),
 }
 
-#: Hourly observation products whose AnA window is shifted one hour later.
-HOURLY_OBS_SUPP = ("supp1", "supp2", "supp6", "supp10", "supp11", "supp12", "supp16")
-
-
 @dataclass
 class ExtractionJob:
     """One downloader invocation."""
@@ -191,13 +187,10 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         max_forecast_hour = math.ceil(job.horizon_minutes / 60) if job.horizon_minutes else None
     else:
         look_back_hours = int(cfg.look_back / 60) + 1
-        start_delt = timedelta(hours=1)
         subhourly_avg = "supp16" in supp_ids and job.forcing in ("supp16", "supp2")
         if subhourly_avg:
             look_back_hours += 1
-        if job.forcing in HOURLY_OBS_SUPP:
-            start_delt += timedelta(hours=1)
-        start_time = refcstbdate + start_delt
+        start_time = refcstbdate + timedelta(hours=1) + job.downloader.ana_window_shift
         max_forecast_hour = None
 
     ens_number = cfg.cfsv2EnsMember

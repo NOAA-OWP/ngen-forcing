@@ -14,6 +14,8 @@ class _MRMSBase(FixedFileDownloader):
     REGIONS = {Region.CONUS: "CONUS", Region.ALASKA: "ALASKA", Region.HAWAII: "HAWAII",
                Region.PUERTO_RICO: "CARIB", Region.GUAM: "GUAM"}
 
+    ana_window_shift = timedelta(hours=1)
+
     @property
     def base_url(self) -> str:
         return f"https://noaa-mrms-pds.s3.amazonaws.com/{self.domain}"

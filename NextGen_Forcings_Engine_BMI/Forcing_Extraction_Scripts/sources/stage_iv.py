@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from Forcing_Extraction_Scripts.forecast_download_base import FileSpec, FixedFileDownloader, Region
 
@@ -31,6 +32,7 @@ class StageIVDownloader(FixedFileDownloader):
     default_cleanback = 240
     default_lagback = 0
     mutable_upstream = True  # Stage IV analyses are rewritten upstream about 24 h after valid time
+    ana_window_shift = timedelta(hours=1)
 
     @property
     def base_url(self):

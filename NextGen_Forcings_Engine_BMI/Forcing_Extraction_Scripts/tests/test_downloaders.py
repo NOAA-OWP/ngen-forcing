@@ -603,6 +603,14 @@ def test_subhourly_mrms_adds_dated_hourly_mrms():
     ]
 
 
+def test_ana_window_shift_comes_from_the_source(tmp_path):
+    cfg = config(input_forcings=[5], input_force_dirs=[str(tmp_path)],
+                 supp_precip_forcings=[2], supp_precip_dirs=[str(tmp_path)])
+    hrrr, mrms = (fe.make_downloader(cfg, job) for job in fe.build_jobs(cfg))
+    assert hrrr.start_time == CYCLE + dt.timedelta(hours=1)
+    assert mrms.start_time == CYCLE + dt.timedelta(hours=2)
+
+
 def test_unregistered_forcing_is_logged(caplog):
     jobs = fe.build_jobs(config(input_forcings=[22], input_force_dirs=["/x"]))
     assert jobs == []
