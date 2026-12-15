@@ -334,7 +334,7 @@ class ConfigOptions:
                     )
 
                 # Keep tabs on how many custom input forcings we have.
-                if force_opt == 10:
+                if force_opt in (10, 11):
                     self.number_custom_inputs = self.number_custom_inputs + 1
 
                 # Flag to force mandatory configuration option to specify the NWM geogrid file if user requests
