@@ -32,19 +32,33 @@ def layer_final_forcings(OutputObj, input_forcings, ConfigOptions, MpiConfig):
     # 7.) Surface incoming shortwave radiation flux (W/m^2)
     # 8.) Liquid fraction of precipitation ([0..1])
 
+    # AORC/ERA5 blend: ERA5 is layered only where AORC has no coverage. The AORC coverage mask is
+    # taken from the AORC product when it is layered, which is before ERA5.
+    if (
+        input_forcings.product_name in ("AORC", "AORC_Alaska")
+        and 23 in ConfigOptions.input_forcings
+    ):
+        OutputObj.aorc_mask = input_forcings.regridded_mask_AORC
+        OutputObj.aorc_mask_elem = input_forcings.regridded_mask_elem_AORC
+    aorc_mask = (
+        getattr(OutputObj, "aorc_mask", None)
+        if input_forcings.product_name == "ERA5"
+        else None
+    )
+    aorc_mask_elem = (
+        getattr(OutputObj, "aorc_mask_elem", None) if aorc_mask is not None else None
+    )
+
     force_count = 9 if ConfigOptions.include_lqfrac else 8
     for force_idx in range(0, force_count):
         if force_idx in input_forcings.input_map_output:
             if ConfigOptions.grid_type == "gridded":
                 outLayerCurrent = OutputObj.output_local[force_idx, :, :]
                 layerIn = input_forcings.final_forcings[force_idx, :, :]
-                if (
-                    input_forcings.product_name == "ERA5"
-                    and [12, 21] in ConfigOptions.input_forcings
-                ):
-                    outLayerCurrent[
-                        np.where(input_forcings.regridded_mask_AORC == 0)
-                    ] = layerIn[np.where(input_forcings.regridded_mask_AORC == 0)]
+                if aorc_mask is not None:
+                    outLayerCurrent[np.where(aorc_mask == 0)] = layerIn[
+                        np.where(aorc_mask == 0)
+                    ]
                     OutputObj.output_local[force_idx, :, :] = outLayerCurrent
                 else:
                     indSet = np.where(layerIn != ConfigOptions.globalNdv)
@@ -59,13 +73,10 @@ def layer_final_forcings(OutputObj, input_forcings, ConfigOptions, MpiConfig):
             elif ConfigOptions.grid_type == "unstructured":
                 outLayerCurrent = OutputObj.output_local[force_idx, :]
                 layerIn = input_forcings.final_forcings[force_idx, :]
-                if (
-                    input_forcings.product_name == "ERA5"
-                    and [12, 21] in ConfigOptions.input_forcings
-                ):
-                    outLayerCurrent[
-                        np.where(input_forcings.regridded_mask_AORC == 0)
-                    ] = layerIn[np.where(input_forcings.regridded_mask_AORC == 0)]
+                if aorc_mask is not None:
+                    outLayerCurrent[np.where(aorc_mask == 0)] = layerIn[
+                        np.where(aorc_mask == 0)
+                    ]
                     OutputObj.output_local[force_idx, :] = outLayerCurrent
                 else:
                     indSet = np.where(layerIn != ConfigOptions.globalNdv)
@@ -78,14 +89,9 @@ def layer_final_forcings(OutputObj, input_forcings, ConfigOptions, MpiConfig):
                 outLayerCurrent_elem = OutputObj.output_local_elem[force_idx, :]
                 layerIn_elem = input_forcings.final_forcings_elem[force_idx, :]
 
-                if (
-                    input_forcings.product_name == "ERA5"
-                    and [12, 21] in ConfigOptions.input_forcings
-                ):
-                    outLayerCurrent_elem[
-                        np.where(input_forcings.regridded_mask_elem_AORC == 0)
-                    ] = layerIn_elem[
-                        np.where(input_forcings.regridded_mask_elem_AORC == 0)
+                if aorc_mask_elem is not None:
+                    outLayerCurrent_elem[np.where(aorc_mask_elem == 0)] = layerIn_elem[
+                        np.where(aorc_mask_elem == 0)
                     ]
                     OutputObj.output_local_elem[force_idx, :] = outLayerCurrent_elem
                 else:
@@ -102,13 +108,10 @@ def layer_final_forcings(OutputObj, input_forcings, ConfigOptions, MpiConfig):
             elif ConfigOptions.grid_type == "hydrofabric":
                 outLayerCurrent = OutputObj.output_local[force_idx, :]
                 layerIn = input_forcings.final_forcings[force_idx, :]
-                if (
-                    input_forcings.product_name == "ERA5"
-                    and [12, 21] in ConfigOptions.input_forcings
-                ):
-                    outLayerCurrent[
-                        np.where(input_forcings.regridded_mask_AORC == 0)
-                    ] = layerIn[np.where(input_forcings.regridded_mask_AORC == 0)]
+                if aorc_mask is not None:
+                    outLayerCurrent[np.where(aorc_mask == 0)] = layerIn[
+                        np.where(aorc_mask == 0)
+                    ]
                     OutputObj.output_local[force_idx, :] = outLayerCurrent
                 else:
                     indSet = np.where(layerIn != ConfigOptions.globalNdv)
