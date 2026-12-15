@@ -42,6 +42,10 @@ from .config import ConfigOptions
 from .geoMod import GeoMetaWrfHydro
 from .parallel import MpiConfig
 
+#: NetCDF input variables holding hourly precipitation totals (kg m-2), converted to rates (mm s-1):
+#: AORC (and custom inputs in its format) and NLDAS-2.
+HOURLY_PRECIP_TOTALS = ("APCP_surface", "Rainf")
+
 # Get log level string from environment variable (defaults to 'INFO' if unset)
 log_level_str = os.getenv("LOG_LEVEL", "INFO").upper()
 
@@ -3561,7 +3565,7 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
 
     with timing_block("Regrid AORC AWS"):
         # Flag to jump to different regridding function soley for AORC AWS data
-        if config_options.aws:
+        if config_options.aws and input_forcings.keyValue in (12, 21):
             regrid_aorc_aws(input_forcings, config_options, wrf_hydro_geo_meta, mpi_config)
             return
 
@@ -3595,7 +3599,8 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
             calc_regrid_flag = check_regrid_status(id_tmp, force_count, input_forcings, config_options, wrf_hydro_geo_meta, mpi_config)
 
             if calc_regrid_flag:
-                calculate_weights(id_tmp, force_count, input_forcings, config_options, mpi_config, wrf_hydro_geo_meta)
+                calculate_weights(id_tmp, force_count, input_forcings, config_options, mpi_config, wrf_hydro_geo_meta,
+                                  lat_var=input_forcings.netcdf_lat_lon[0], lon_var=input_forcings.netcdf_lat_lon[1])
 
                 # Flag to set regridded mask for AORC to overlay with ERA5-Interim blend
                 if 23 in config_options.input_forcings:
@@ -3828,7 +3833,7 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
                 err_handler.check_program_status(config_options, mpi_config)
 
                 # Convert the hourly precipitation total to a rate of mm/s
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                         # Flag to set regridded mask for AORC to overlay with ERA5-Interim blend
@@ -3894,7 +3899,7 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
                 err_handler.check_program_status(config_options, mpi_config)
 
                 # Convert the hourly precipitation total to a rate of mm/s
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                         input_forcings.esmf_field_out.data[ind_valid] = input_forcings.esmf_field_out.data[ind_valid] / 3600.0
@@ -3958,7 +3963,7 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
                 err_handler.check_program_status(config_options, mpi_config)
 
                 # Convert the hourly precipitation total to a rate of mm/s
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid_elem = np.where(input_forcings.esmf_field_out_elem.data != fill)
                         input_forcings.esmf_field_out_elem.data[ind_valid_elem] = input_forcings.esmf_field_out_elem.data[ind_valid_elem] / 3600.0
@@ -4025,7 +4030,7 @@ def regrid_custom_hourly_netcdf(input_forcings, config_options, wrf_hydro_geo_me
                     ind_valid = np.where(input_forcings.esmf_field_out.data < 0.0)
                     input_forcings.esmf_field_out.data[ind_valid] = 0.0
                 # Convert the hourly precipitation total to a rate of mm/s
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                         input_forcings.esmf_field_out.data[ind_valid] = input_forcings.esmf_field_out.data[ind_valid] / 3600.0
@@ -8099,7 +8104,7 @@ def regrid_aorc_aws(input_forcings, config_options, wrf_hydro_geo_meta, mpi_conf
                     err_handler.log_critical(config_options, mpi_config)
                 err_handler.check_program_status(config_options, mpi_config)
 
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                         input_forcings.esmf_field_out.data[ind_valid] = input_forcings.esmf_field_out.data[ind_valid] / 3600.0
@@ -8159,7 +8164,7 @@ def regrid_aorc_aws(input_forcings, config_options, wrf_hydro_geo_meta, mpi_conf
                     err_handler.log_critical(config_options, mpi_config)
                 err_handler.check_program_status(config_options, mpi_config)
 
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                         input_forcings.esmf_field_out.data[ind_valid] = input_forcings.esmf_field_out.data[ind_valid] / 3600.0
@@ -8218,7 +8223,7 @@ def regrid_aorc_aws(input_forcings, config_options, wrf_hydro_geo_meta, mpi_conf
                     err_handler.log_critical(config_options, mpi_config)
                 err_handler.check_program_status(config_options, mpi_config)
 
-                if nc_var == "APCP_surface":
+                if nc_var in HOURLY_PRECIP_TOTALS:
                     try:
                         ind_valid_elem = np.where(input_forcings.esmf_field_out_elem.data != fill)
                         input_forcings.esmf_field_out_elem.data[ind_valid_elem] = input_forcings.esmf_field_out_elem.data[ind_valid_elem] / 3600.0
@@ -8291,7 +8296,7 @@ def regrid_aorc_aws(input_forcings, config_options, wrf_hydro_geo_meta, mpi_conf
                     err_handler.check_program_status(config_options, mpi_config)
 
                 with timing_block(f"regrid step 2.10 | {mpi_config.rank}: convert hourly precipitation to mm/s"):
-                    if nc_var == "APCP_surface":
+                    if nc_var in HOURLY_PRECIP_TOTALS:
                         try:
                             ind_valid = np.where(input_forcings.esmf_field_out.data != fill)
                             input_forcings.esmf_field_out.data[ind_valid] = input_forcings.esmf_field_out.data[ind_valid] / 3600.0

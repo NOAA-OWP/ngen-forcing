@@ -155,14 +155,14 @@ def find_nldas_neighbors(input_forcings, config_options, d_current, mpi_config):
         input_forcings.inDir
         + "/NLDAS_FORA0125_H.A"
         + input_forcings.fcst_date1.strftime("%Y%m%d.%H%M")
-        + ".002"
+        + ".020"
         + input_forcings.file_ext
     )
     tmp_file2 = (
         input_forcings.inDir
         + "/NLDAS_FORA0125_H.A"
         + input_forcings.fcst_date1.strftime("%Y%m%d.%H%M")
-        + ".002"
+        + ".020"
         + input_forcings.file_ext
     )
 
