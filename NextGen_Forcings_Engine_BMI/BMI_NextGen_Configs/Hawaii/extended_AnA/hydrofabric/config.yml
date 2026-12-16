@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "Extended_AnA"
 Region: Hawaii
-InputForcings: [13]
+InputForcings: [NAMNest]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NAM_Nest_Hawaii"]
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]
@@ -50,7 +50,7 @@ PressureDownscaling: [0]
 PrecipDownscaling: [0]
 HumidityDownscaling: [0]
 DownscalingParamDirs: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/forcingParam/Hawaii"]
-SuppPcp: [6]
+SuppPcp: [MRMSMultiSensor]
 SuppPcpForcingTypes: ['GRIB2']
 SuppPcpDirectories: ['/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/MRMS_Hawaii']
 SuppPcpParamDir: '/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/forcingParam/Hawaii'

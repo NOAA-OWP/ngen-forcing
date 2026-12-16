@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "medium_range_blend"
 Region: CONUS
-InputForcings: [3] 
+InputForcings: [GFS]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NBM_test/GFS"]
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]
@@ -42,7 +42,7 @@ PressureDownscaling: [0]
 PrecipDownscaling: [0]
 HumidityDownscaling: [0]
 DownscalingParamDirs: ["./NWM_Params"]
-SuppPcp: [8]
+SuppPcp: [NBM]
 SuppPcpForcingTypes: ['GRIB2']
 SuppPcpDirectories: ['/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NBM_test/NBM']
 SuppPcpParamDir: '/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/forcingParam/Medium_Range'

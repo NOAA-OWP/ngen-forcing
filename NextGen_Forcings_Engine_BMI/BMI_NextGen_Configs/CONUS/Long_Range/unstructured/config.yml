@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "long_range"
 Region: CONUS
-InputForcings: [7] 
+InputForcings: [CFSv2]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/CFS_test"]
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]

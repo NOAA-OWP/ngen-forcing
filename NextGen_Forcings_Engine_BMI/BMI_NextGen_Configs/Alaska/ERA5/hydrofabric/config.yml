@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "ERA5"
 Region: Alaska
-InputForcings: [23] 
+InputForcings: [ERA5]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/ERA5"]
 InputForcingTypes: ["NETCDF"]
 InputMandatory: [1]
