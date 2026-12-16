@@ -45,7 +45,7 @@ PressureDownscaling: [0]
 PrecipDownscaling: [0]
 HumidityDownscaling: [0]
 DownscalingParamDirs: ["./NWM_Params"]
-SuppPcp: [8]
+SuppPcp: [9]
 SuppPcpForcingTypes: ['GRIB2']
 SuppPcpDirectories: ['/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NBM_Alaska']
 SuppPcpParamDir: '/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/forcingParam/Medium_Range'
