@@ -179,6 +179,10 @@ def test_shipped_config_builds_downloaders(path, tmp_path):
     cfg = ForcingExtractionConfig.from_yaml_file(path)
     if cfg.ana_flag == 1:
         fe.validate(cfg)
+    if find_product("InputForcings", "AORC[Alaska]") in cfg.input_forcings:
+        with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
+            fe.build_jobs(cfg)
+        return
     for job in fe.build_jobs(cfg):
         job.out_dir = str(tmp_path)
         downloader = fe.make_downloader(cfg, job)
@@ -632,10 +636,44 @@ def test_ana_window_shift_comes_from_the_source(tmp_path):
     assert mrms.start_time == CYCLE + dt.timedelta(hours=2)
 
 
-def test_unregistered_forcing_is_logged(caplog):
-    jobs = fe.build_jobs(config(input_forcings=["ERA5"], input_force_dirs=["/x"]))
-    assert jobs == []
-    assert "No downloader is registered for ERA5 (InputForcings 23)" in caplog.text
+def test_product_of_the_other_mode_is_rejected():
+    with pytest.raises(ValueError, match=r"ERA5 \(InputForcings 23\) is downloaded only in forecast runs, and AnAFlag is 1"):
+        fe.build_jobs(config(input_forcings=["ERA5"], input_force_dirs=["/x"]))
+
+
+@pytest.mark.parametrize("ana_flag", [0, 1])
+def test_product_without_a_source_is_rejected(ana_flag):
+    with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
+        fe.build_jobs(config(ana_flag=ana_flag, input_forcings=["AORC[Alaska]"], input_force_dirs=["/x"]))
+
+
+def test_locally_supplied_products_are_left_out(caplog):
+    caplog.set_level(logging.INFO)
+    cfg = config(ana_flag=0, input_forcings=["GFS", "CustomHourly", "CustomHourly"], input_force_dirs=["/g", "/c1", "/c2"],
+                 supp_precip_forcings=["MRMSLiquidWaterFraction"], supp_precip_dirs=["/lwf"])
+    assert [str(job.product) for job in fe.build_jobs(cfg)] == ["GFS"]
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("INFO", "CustomHourly (InputForcings 10) is not downloaded; its files are supplied locally, in /c1."),
+        ("INFO", "CustomHourly (InputForcings 11) is not downloaded; its files are supplied locally, in /c2."),
+        ("INFO", "MRMSLiquidWaterFraction (SuppPcp 7) is not downloaded; its files are supplied locally, in /lwf."),
+    ]
+
+
+def test_stage4_without_a_second_directory_is_rejected():
+    with pytest.raises(ValueError, match=r"needs a second SuppPcpDirectories entry"):
+        fe.build_jobs(config(supp_precip_forcings=["StageIV[CONUS]"], supp_precip_dirs=["/s4"]))
+
+
+def test_every_problem_is_reported():
+    cfg = config(input_forcings=["ERA5", "HRRR[CONUS]", "AORC[Alaska]"], input_force_dirs=["/a", "/b", "/c"],
+                 supp_precip_forcings=["MRMSPrecipRate"], supp_precip_dirs=["/s"])
+    with pytest.raises(ValueError) as caught:
+        fe.build_jobs(cfg)
+    assert str(caught.value).splitlines()[1:] == [
+        "  ERA5 (InputForcings 23) is downloaded only in forecast runs, and AnAFlag is 1.",
+        "  AORC[Alaska] (InputForcings 21) has no source to download it from.",
+        "  SuppPcp MRMSPrecipRate is not tied to a region and the configuration has no Region.",
+    ]
 
 
 def test_forecast_horizon_is_passed_as_cap(tmp_path):
@@ -804,11 +842,12 @@ def test_precip_rate_is_stored_as_the_engine_reads_it(tmp_path):
     ("MRMSPrecipFlag", src.MRMSPrecipFlagDownloader),
     ("MRMSPrecipRate", src.MRMSPrecipRateDownloader),
 ])
-def test_product_without_a_region_is_fetched_for_the_configured_region(supp, downloader, caplog):
+def test_product_without_a_region_is_fetched_for_the_configured_region(supp, downloader):
     (job,) = fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"], region="Puerto Rico"))
     assert (job.downloader, job.region) == (downloader, Region.PUERTO_RICO)
-    assert fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"])) == []
-    assert f"SuppPcp {supp} is not tied to a region and the configuration has no Region" in caplog.text
+    with pytest.raises(ValueError, match=f"SuppPcp {supp} is not tied to a region "
+                                         "and the configuration has no Region"):
+        fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"]))
 
 
 @pytest.mark.parametrize("geogrid,region,expected", [
