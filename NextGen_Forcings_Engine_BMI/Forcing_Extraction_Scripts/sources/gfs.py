@@ -6,6 +6,8 @@ import os
 
 from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader
 
+__all__ = ["GFSDownloader"]
+
 
 class GFSDownloader(ForecastDownloader):
     """Downloader for GFS operational forecast data."""

@@ -6,6 +6,8 @@ import os
 
 from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
 
+__all__ = ["NBMDownloader", "NBMAnADownloader"]
+
 
 class _NBMBase(ForecastDownloader):
     """File naming shared by the NBM core downloaders. ``REGIONS`` maps to the domain tag in file names."""

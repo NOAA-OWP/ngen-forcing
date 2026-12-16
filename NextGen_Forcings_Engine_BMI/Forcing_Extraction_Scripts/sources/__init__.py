@@ -6,48 +6,27 @@ Analysis and Assimilation (AnA) variants are separate classes from the forecast 
 
 from __future__ import annotations
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
-from Forcing_Extraction_Scripts.sources.cfs import CFSv2Downloader
-from Forcing_Extraction_Scripts.sources.gfs import GFSDownloader
-from Forcing_Extraction_Scripts.sources.hiresw import HiResWARWDownloader
-from Forcing_Extraction_Scripts.sources.hrrr import (
-    HRRRAnADownloader,
-    HRRRDownloader,
-    HRRRSubhourlyAnADownloader,
-    HRRRSubhourlyDownloader,
-)
-from Forcing_Extraction_Scripts.sources.mrms import (
-    MRMSMultiSensorDownloader,
-    MRMSPrecipRateDownloader,
-    MRMSRadarOnlyDownloader,
-)
-from Forcing_Extraction_Scripts.sources.nam import NAMNestAnADownloader, NAMNestDownloader
-from Forcing_Extraction_Scripts.sources.nbm import NBMAnADownloader, NBMDownloader
-from Forcing_Extraction_Scripts.sources.ndfd import NDFDDownloader
-from Forcing_Extraction_Scripts.sources.rap import RAPAnADownloader, RAPDownloader
-from Forcing_Extraction_Scripts.sources.stage_iv import StageIVDownloader
+import importlib
+import pkgutil
 
-#: Every concrete downloader class.
-DOWNLOADERS: tuple[type[ForecastDownloader], ...] = (
-    CFSv2Downloader,
-    GFSDownloader,
-    HRRRDownloader,
-    HRRRAnADownloader,
-    HRRRSubhourlyDownloader,
-    HRRRSubhourlyAnADownloader,
-    HiResWARWDownloader,
-    MRMSMultiSensorDownloader,
-    MRMSPrecipRateDownloader,
-    MRMSRadarOnlyDownloader,
-    NAMNestDownloader,
-    NAMNestAnADownloader,
-    NBMDownloader,
-    NBMAnADownloader,
-    NDFDDownloader,
-    RAPDownloader,
-    RAPAnADownloader,
-    StageIVDownloader,
-)
+from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
+
+
+def _downloaders() -> tuple[type[ForecastDownloader], ...]:
+    """The downloader classes the modules of this package export (name in their ``__all__``)."""
+    found: list[type[ForecastDownloader]] = []
+    for info in sorted(pkgutil.iter_modules(__path__), key=lambda info: info.name):
+        module = importlib.import_module(f"{__name__}.{info.name}")
+        for name in getattr(module, "__all__", ()):
+            cls = getattr(module, name)
+            if isinstance(cls, type) and issubclass(cls, ForecastDownloader):
+                found.append(cls)
+    return tuple(found)
+
+
+#: Every concrete downloader class, also an attribute of this package under its own name.
+DOWNLOADERS: tuple[type[ForecastDownloader], ...] = _downloaders()
+globals().update({cls.__name__: cls for cls in DOWNLOADERS})
 
 #: Source name (class name without ``Downloader``) -> class, as used on command lines.
 SOURCES: dict[str, type[ForecastDownloader]] = {

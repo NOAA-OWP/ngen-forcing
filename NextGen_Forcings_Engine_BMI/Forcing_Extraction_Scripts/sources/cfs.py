@@ -7,6 +7,8 @@ from datetime import timedelta
 
 from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader
 
+__all__ = ["CFSv2Downloader"]
+
 
 class CFSv2Downloader(ForecastDownloader):
     """Downloader for CFSv2 forecast data (6-hour interval outputs for 30 days)."""

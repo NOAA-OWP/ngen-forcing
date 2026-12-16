@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
 
+__all__ = ["RAPDownloader", "RAPAnADownloader"]
+
 
 @dataclass(frozen=True)
 class RAPGrid:

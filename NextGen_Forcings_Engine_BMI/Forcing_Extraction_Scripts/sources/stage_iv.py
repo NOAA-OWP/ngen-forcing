@@ -7,6 +7,8 @@ from datetime import timedelta
 
 from Forcing_Extraction_Scripts.forecast_download_base import FileSpec, FixedFileDownloader, Region
 
+__all__ = ["StageIVDownloader"]
+
 
 @dataclass(frozen=True)
 class StageIVDomain:

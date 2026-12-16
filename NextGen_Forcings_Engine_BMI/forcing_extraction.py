@@ -15,79 +15,59 @@ from Forcing_Extraction_Scripts.forecast_download_base import (
     Region,
     configure_logging,
 )
-from Forcing_Extraction_Scripts.sources import (
-    CFSv2Downloader,
-    GFSDownloader,
-    HiResWARWDownloader,
-    HRRRAnADownloader,
-    HRRRDownloader,
-    HRRRSubhourlyAnADownloader,
-    HRRRSubhourlyDownloader,
-    MRMSMultiSensorDownloader,
-    MRMSPrecipRateDownloader,
-    MRMSRadarOnlyDownloader,
-    NAMNestAnADownloader,
-    NAMNestDownloader,
-    NBMAnADownloader,
-    NBMDownloader,
-    NDFDDownloader,
-    RAPAnADownloader,
-    RAPDownloader,
-    Source,
-    StageIVDownloader,
-)
+from Forcing_Extraction_Scripts import sources
 
 LOG = logging.getLogger(__name__)
 
 #: Forecast-mode (AnAFlag 0) sources, keyed by InputForcings value or "supp<SuppPcp>".
 #: Each value is the downloader class and the region it is run for (None for a global source).
-FORCING_SRC: dict[int | str, Source] = {
-    3: (GFSDownloader, None),
-    5: (HRRRDownloader, Region.CONUS),
-    6: (RAPDownloader, Region.CONUS),
-    7: (CFSv2Downloader, None),
-    8: (HiResWARWDownloader, Region.HAWAII),
-    13: (NAMNestDownloader, Region.HAWAII),
-    14: (NAMNestDownloader, Region.PUERTO_RICO),
-    15: (NAMNestDownloader, Region.ALASKA),
-    16: (NAMNestDownloader, Region.HAWAII),
-    17: (NAMNestDownloader, Region.PUERTO_RICO),
-    18: (HiResWARWDownloader, Region.PUERTO_RICO),
-    19: (HRRRDownloader, Region.ALASKA),
-    24: (NBMDownloader, Region.CONUS),
-    25: (NDFDDownloader, Region.CONUS),
-    26: (HRRRSubhourlyDownloader, Region.CONUS),
-    "supp8": (NBMDownloader, Region.CONUS),
-    "supp9": (NBMDownloader, Region.ALASKA),
-    "supp11": (StageIVDownloader, Region.ALASKA),
-    "supp12": (StageIVDownloader, Region.CONUS),
-    "supp15": (NBMDownloader, Region.PUERTO_RICO),
+FORCING_SRC: dict[int | str, sources.Source] = {
+    3: (sources.GFSDownloader, None),
+    5: (sources.HRRRDownloader, Region.CONUS),
+    6: (sources.RAPDownloader, Region.CONUS),
+    7: (sources.CFSv2Downloader, None),
+    8: (sources.HiResWARWDownloader, Region.HAWAII),
+    13: (sources.NAMNestDownloader, Region.HAWAII),
+    14: (sources.NAMNestDownloader, Region.PUERTO_RICO),
+    15: (sources.NAMNestDownloader, Region.ALASKA),
+    16: (sources.NAMNestDownloader, Region.HAWAII),
+    17: (sources.NAMNestDownloader, Region.PUERTO_RICO),
+    18: (sources.HiResWARWDownloader, Region.PUERTO_RICO),
+    19: (sources.HRRRDownloader, Region.ALASKA),
+    24: (sources.NBMDownloader, Region.CONUS),
+    25: (sources.NDFDDownloader, Region.CONUS),
+    26: (sources.HRRRSubhourlyDownloader, Region.CONUS),
+    "supp8": (sources.NBMDownloader, Region.CONUS),
+    "supp9": (sources.NBMDownloader, Region.ALASKA),
+    "supp11": (sources.StageIVDownloader, Region.ALASKA),
+    "supp12": (sources.StageIVDownloader, Region.CONUS),
+    "supp15": (sources.NBMDownloader, Region.PUERTO_RICO),
 }
 
 #: Analysis and Assimilation (AnAFlag 1) sources.
-FORCING_ANA_SRC: dict[int | str, Source] = {
-    5: (HRRRAnADownloader, Region.CONUS),
-    6: (RAPAnADownloader, Region.CONUS),
-    13: (NAMNestAnADownloader, Region.HAWAII),
-    14: (NAMNestAnADownloader, Region.PUERTO_RICO),
-    19: (HRRRDownloader, Region.ALASKA),
-    20: (HRRRAnADownloader, Region.ALASKA),
-    26: (HRRRSubhourlyAnADownloader, Region.CONUS),
-    "supp1": (MRMSRadarOnlyDownloader, Region.CONUS),
-    "supp2": (MRMSMultiSensorDownloader, Region.CONUS),
-    "supp5": (MRMSMultiSensorDownloader, Region.PUERTO_RICO),
-    "supp6": (MRMSMultiSensorDownloader, Region.HAWAII),
-    "supp10": (MRMSMultiSensorDownloader, Region.ALASKA),
-    "supp11": (StageIVDownloader, Region.ALASKA),
-    "supp12": (StageIVDownloader, Region.CONUS),
-    "supp15": (NBMAnADownloader, Region.PUERTO_RICO),
-    "supp16": (MRMSPrecipRateDownloader, Region.CONUS),
+FORCING_ANA_SRC: dict[int | str, sources.Source] = {
+    5: (sources.HRRRAnADownloader, Region.CONUS),
+    6: (sources.RAPAnADownloader, Region.CONUS),
+    13: (sources.NAMNestAnADownloader, Region.HAWAII),
+    14: (sources.NAMNestAnADownloader, Region.PUERTO_RICO),
+    19: (sources.HRRRDownloader, Region.ALASKA),
+    20: (sources.HRRRAnADownloader, Region.ALASKA),
+    26: (sources.HRRRSubhourlyAnADownloader, Region.CONUS),
+    "supp1": (sources.MRMSRadarOnlyDownloader, Region.CONUS),
+    "supp2": (sources.MRMSMultiSensorDownloader, Region.CONUS),
+    "supp5": (sources.MRMSMultiSensorDownloader, Region.PUERTO_RICO),
+    "supp6": (sources.MRMSMultiSensorDownloader, Region.HAWAII),
+    "supp10": (sources.MRMSMultiSensorDownloader, Region.ALASKA),
+    "supp11": (sources.StageIVDownloader, Region.ALASKA),
+    "supp12": (sources.StageIVDownloader, Region.CONUS),
+    "supp15": (sources.NBMAnADownloader, Region.PUERTO_RICO),
+    "supp16": (sources.MRMSPrecipRateDownloader, Region.CONUS),
 }
 
 #: MRMS MultiSensor source for the second (MRMS) directory of the Stage IV/MRMS SuppPcp options.
-STAGE4_MRMS_SRC: dict[str, Source] = {
-    "supp11": (MRMSMultiSensorDownloader, Region.ALASKA),
-    "supp12": (MRMSMultiSensorDownloader, Region.CONUS),
+STAGE4_MRMS_SRC: dict[str, sources.Source] = {
+    "supp11": (sources.MRMSMultiSensorDownloader, Region.ALASKA),
+    "supp12": (sources.MRMSMultiSensorDownloader, Region.CONUS),
 }
 
 @dataclass
@@ -121,7 +101,7 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
     horizons = list(cfg.fcst_input_horizons)
     jobs: list[ExtractionJob] = []
 
-    def add(forcing: int | str, out_dir: str, horizon: int | None, source: Source | None = None,
+    def add(forcing: int | str, out_dir: str, horizon: int | None, source: sources.Source | None = None,
             local_layout: str | None = None) -> None:
         source = source or src.get(forcing)
         if source is None:
@@ -151,7 +131,7 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
         add(label, supp_dirs[0], supp_horizon)
         if len(supp_dirs) > 1:
             add(label, supp_dirs[1], supp_horizon, source=STAGE4_MRMS_SRC[label],
-                local_layout=MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND)
+                local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND)
         else:
             LOG.warning("%s has no second (MRMS) directory in SuppPcpDirectories; MRMS will not be downloaded.", label)
         return jobs
@@ -163,7 +143,7 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
             # Sub-hourly MRMS cycling also needs hourly MultiSensor MRMS for bias correction.
             add("supp16", f"{out_dir}/MRMS_SubHourly", supp_horizon)
             add("supp2", f"{out_dir}/MRMS_Hourly", supp_horizon,
-                local_layout=MRMSMultiSensorDownloader.LAYOUT_DATED)
+                local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_DATED)
         else:
             add(supp_id, out_dir, supp_horizon)
     return jobs

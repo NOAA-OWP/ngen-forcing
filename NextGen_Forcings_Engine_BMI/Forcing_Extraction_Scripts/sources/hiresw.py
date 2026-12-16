@@ -8,6 +8,8 @@ from datetime import datetime
 
 from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
 
+__all__ = ["HiResWARWDownloader"]
+
 #: HiResW (except Guam) ended with the RRFS implementation on 2026-11-03; 06Z was the last cycle.
 #: Earlier cycles are still fetched, for retrospective runs.
 RETIRED_AFTER = datetime(2026, 11, 3, 6)

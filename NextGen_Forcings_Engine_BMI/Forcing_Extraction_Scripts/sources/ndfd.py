@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from Forcing_Extraction_Scripts.forecast_download_base import DownloadError, ForecastDownloader, Region
 
+__all__ = ["NDFDDownloader"]
+
 PRIMARY_PERIOD = "VP.001-003"
 EXTENDED_PERIOD = "VP.004-007"
 
