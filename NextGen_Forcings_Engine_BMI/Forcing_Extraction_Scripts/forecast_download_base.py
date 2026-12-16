@@ -407,6 +407,14 @@ class ForecastDownloader(ABC):
         return None
 
     @classmethod
+    def probe_skip_reason(cls) -> str:
+        """
+        Why probe_sources.py cannot probe the source now, or "" if it can: ``probe_skip``, unless the
+        source overrides this, for example to check for credentials it needs.
+        """
+        return cls.probe_skip
+
+    @classmethod
     def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
         """Standalone defaults (lookback, cleanback, lagback) in hours for ``region``."""
         return cls.default_lookback, cls.default_cleanback, cls.default_lagback
@@ -501,6 +509,10 @@ class ForecastDownloader(ABC):
     def should_process_hour(self, d_start: datetime) -> bool:
         """Determine whether a given forecast cycle hour should be processed."""
         return True
+
+    def request_headers(self) -> dict[str, str]:
+        """Headers of every request; a source needing authentication adds them."""
+        return dict(REQUEST_HEADERS)
 
     @abstractmethod
     def build_output_dir(self, d_start: datetime, ens_number: str) -> str:
@@ -726,7 +738,7 @@ class ForecastDownloader(ABC):
         last_error = "unknown error"
         resume_etag: str | None = None
         for attempt in range(1, attempts + 1):
-            headers = {**REQUEST_HEADERS, **(conditional or {})}
+            headers = {**self.request_headers(), **(conditional or {})}
             offset = os.path.getsize(dest_path) if resume_etag and os.path.exists(dest_path) else 0
             if offset:
                 headers["Range"] = f"bytes={offset}-"
@@ -981,7 +993,7 @@ class ForecastDownloader(ABC):
         for attempt in range(1, attempts + 1):
             try:
                 response: requests.Response = requests.head(url, timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
-                                                             headers=REQUEST_HEADERS)
+                                                             headers=self.request_headers())
                 if response.status_code == requests.codes.ok:
                     LOG.debug("File is available: %s", url)
                     return response.headers

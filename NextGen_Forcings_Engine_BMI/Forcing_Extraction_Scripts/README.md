@@ -19,6 +19,7 @@ There is one downloader class per source (model or observation product), in `sou
 | `sources/hiresw.py` | `HiResWARWDownloader` | Hawaii, Puerto Rico, Guam |
 | `sources/nbm.py` | `NBMDownloader`, `NBMAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam |
 | `sources/ndfd.py` | `NDFDDownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam (no QPF) |
+| `sources/nldas.py` | `NLDAS2Downloader` (Earthdata Login) | CONUS |
 | `sources/nwm_v3_retrospective.py` | `NWMV3RetrospectiveDownloader` | CONUS, Alaska, Hawaii, Puerto Rico |
 | `sources/stage_iv.py` | `StageIVDownloader` | CONUS (hourly), Alaska (6-hourly), Puerto Rico (hourly) |
 | `sources/mrms.py` | `MRMSMultiSensorDownloader`, `MRMSRadarOnlyDownloader`, `MRMSPrecipRateDownloader` | CONUS, Alaska, Hawaii, Puerto Rico, Guam |
@@ -56,6 +57,7 @@ Listed in `FORECAST_PRODUCTS` in `NextGen_Forcings_Engine_BMI/forcing_extraction
 
 | Forcing ID | Region | Model / Product | Downloader class | Source Endpoint | Forecast Hours Available |
 |:---:|:---|:---|:---|:---|:---:|
+| **1** | CONUS | NLDAS-2 forcing, version 2.0 NetCDF (the engine still reads the retired 002 GRIB) | `NLDAS2Downloader` | NASA GES DISC HTTPS, Earthdata Login | hours of the run |
 | **3** | (global) | GFS | `GFSDownloader` | AWS S3 (`noaa-gfs-bdp-pds`) | 1-384 |
 | **5** | CONUS | HRRR | `HRRRDownloader` | AWS S3 (`noaa-hrrr-bdp-pds`) | 0-48 (00/06/12/18Z), 0-18 otherwise |
 | **6** | CONUS | RAP (`pgrb` and `bgrb`) | `RAPDownloader` | AWS S3 (`noaa-rap-pds`) | 0-51 (03/09/15/21Z), 0-18 otherwise |
@@ -169,10 +171,11 @@ A product name is a data source, followed by a variant where the source has seve
 
 The data source names are those of the downloaders above without their run mode (`AnA`, `ExtAnA`; the `AnAFlag` and the product select it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders; the extraction works with these products throughout, and numbers are only read from configurations.
 
-Retrospective and reanalysis products (NWM) are fetched for the hours of the run: from `RefcstBDateProc` to the end of its `ForecastInputHorizons`.
+Retrospective and reanalysis products (NLDAS-2, NWM) are fetched for the hours of the run: from `RefcstBDateProc` to the end of its `ForecastInputHorizons`.
 
 - **NWM**: without its input directory the engine opens the AWS zarr stores itself (`s3fs` with `xarray.open_mfdataset`), per domain. With the directory it reads hourly files from it, which the downloader provides: NWM's retrospective NetCDF files as published.
-- **No downloader**: `NLDAS2` (NASA GES DISC, needs an Earthdata login), `AORC` (the engine reads it from AWS itself), `ERA5` (Copernicus Climate Data Store, needs an account), `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user).
+- **NLDAS-2** needs an Earthdata Login (`~/.netrc` or `EARTHDATA_TOKEN`); without one, `probe_sources.py` and the live tests skip it. GES DISC now serves only version 2.0 NetCDF files; the engine here still reads the retired version 002 GRIB files. The engine change to read the NetCDF files (`InputForcingTypes: ["NETCDF"]`) is on the `engine-fixes-on-ensemble` branch, based on `ensemble_mvp_fy2026_work`.
+- **No downloader**: `AORC` (the engine reads it from AWS itself), `ERA5` (Copernicus Climate Data Store, needs an account), `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user).
 
 `convert_config_names.py` converts an existing configuration: it adds `Region` and replaces the numbers that have a name, changing only those lines. The region is taken from the products the configuration selects (and from `NWM_Geogrid` for NWM input, an existing `Region`, or `--region`); a configuration of global products only, such as GFS, needs `--region`. If these disagree, or anything else is inconsistent, it lists every problem, writes nothing and exits with status 1.
 

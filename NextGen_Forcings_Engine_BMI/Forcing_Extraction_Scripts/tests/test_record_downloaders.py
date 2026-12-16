@@ -1,5 +1,5 @@
 """
-Offline tests for the downloaders of hourly records: NWM retrospective.
+Offline tests for the downloaders of hourly records: NWM retrospective and NLDAS-2.
 """
 
 import datetime as dt
@@ -8,8 +8,10 @@ import os
 import pytest
 
 from Forcing_Extraction_Scripts import forecast_download_base as fdb
+from Forcing_Extraction_Scripts import probe_sources
 from Forcing_Extraction_Scripts import sources as src
 from Forcing_Extraction_Scripts.forecast_download_base import Region
+from Forcing_Extraction_Scripts.sources import nldas
 
 START = dt.datetime(2011, 3, 1, 1)
 
@@ -44,6 +46,37 @@ def test_hourly_records_span_the_run(tmp_path):
     downloader = make(src.NWMV3RetrospectiveDownloader, Region.HAWAII, tmp_path, hours=241)
     names = [name for _, name in remote(downloader, tmp_path)]
     assert (len(names), names[0], names[-1]) == (241, "2011030101.LDASIN_DOMAIN1", "2011031101.LDASIN_DOMAIN1")
+
+
+# ----------------------------------------------------------------------------- NLDAS-2
+
+def test_nldas2_urls(tmp_path):
+    (url, name), _ = remote(make(src.NLDAS2Downloader, Region.CONUS, tmp_path), tmp_path)
+    assert url == ("https://hydro1.gesdisc.eosdis.nasa.gov/data/NLDAS/NLDAS_FORA0125_H.2.0/2011/060/"
+                   "NLDAS_FORA0125_H.A20110301.0100.020.nc")
+    assert name == "NLDAS_FORA0125_H.A20110301.0100.020.nc"
+
+
+def test_nldas2_sends_an_earthdata_token(tmp_path, monkeypatch):
+    downloader = make(src.NLDAS2Downloader, Region.CONUS, tmp_path)
+    assert "Authorization" not in downloader.request_headers()
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
+    assert downloader.request_headers()["Authorization"] == "Bearer abc"
+
+
+def test_nldas2_is_probed_only_with_an_earthdata_login(tmp_path, monkeypatch):
+    monkeypatch.delenv(nldas.TOKEN_VARIABLE, raising=False)
+    netrc = tmp_path / "netrc"
+    monkeypatch.setenv("NETRC", str(netrc))
+    netrc.write_text("machine example.com login a password b\n")
+    reason = src.NLDAS2Downloader.probe_skip_reason()
+    assert reason.startswith("GES DISC needs an Earthdata Login")
+    assert probe_sources.probe_source((src.NLDAS2Downloader, Region.CONUS)).skipped == reason
+    netrc.write_text(f"machine {nldas.LOGIN_HOST} login a password b\n")
+    assert src.NLDAS2Downloader.probe_skip_reason() == ""
+    netrc.unlink()
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
+    assert src.NLDAS2Downloader.probe_skip_reason() == ""
 
 
 def test_login_page_is_not_netcdf():
