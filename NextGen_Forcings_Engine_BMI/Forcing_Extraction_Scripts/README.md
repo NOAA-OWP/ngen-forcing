@@ -59,6 +59,7 @@ Listed in `FORECAST_PRODUCTS` in `NextGen_Forcings_Engine_BMI/forcing_extraction
 | **6** | CONUS | RAP (`pgrb` and `bgrb`) | `RAPDownloader` | AWS S3 (`noaa-rap-pds`) | 0-51 (03/09/15/21Z), 0-18 otherwise |
 | **7** | (global) | CFSv2 (members 01-04) | `CFSv2Downloader` | AWS S3 (`noaa-cfs-pds`) | 0-720, 6-hourly |
 | **8** | Hawaii | HIRESW WRF-ARW | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
+| **9** | (global) | GFS (read as the 0.25-degree product; same files as 3) | `GFSDownloader` | AWS S3 (`noaa-gfs-bdp-pds`) | 1-384 |
 | **13** | Hawaii | NAM Nest Hawaii | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
 | **14** | Puerto Rico | NAM Nest Puerto Rico | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
 | **15** | Alaska | NAM Nest Alaska | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
@@ -69,10 +70,14 @@ Listed in `FORECAST_PRODUCTS` in `NextGen_Forcings_Engine_BMI/forcing_extraction
 | **24** | CONUS | NBM CONUS | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
 | **25** | CONUS | NDFD CONUS | `NDFDDownloader` | AWS S3 (`noaa-ndfd-pds`, latest issuance only) | Day 1-7 (QPF Day 1-3) |
 | **26** | CONUS | HRRR 15-minute | `HRRRSubhourlyDownloader` | AWS S3 (`noaa-hrrr-bdp-pds`) | 0-18 |
+| **supp3** | Hawaii | HIRESW WRF-ARW precipitation | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
+| **supp4** | Puerto Rico | HIRESW WRF-ARW precipitation | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
 | **supp8** | CONUS | NBM CONUS APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
 | **supp9** | Alaska | NBM Alaska APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
 | **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) | NOMADS HTTPS | 6-hourly analyses |
 | **supp12** | CONUS | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) | NOMADS HTTPS | hourly analyses |
+| **supp13** | `Region` | MRMS precipitation flag (hourly) | `MRMSPrecipFlagDownloader` | AWS S3 (`noaa-mrms-pds`) | analyses |
+| **supp14** | `Region` | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` | AWS S3 (`noaa-mrms-pds`) | analyses |
 | **supp15** | Puerto Rico | NBM Puerto Rico APCP | `NBMDownloader` | AWS S3 (`noaa-nbm-grib2-pds`) | 1-264 |
 
 > **Retired products**: NAM (forcings 13-17 and AnA 13/14) and HiResW Hawaii/Puerto Rico (8, 18) were retired on 2026-11-03 and replaced by RRFS ([SCN 26-47](https://www.weather.gov/media/notification/pdf_2026/SCN26-47_Updated_Retire_NAM_SREF_HREF_HiresW_NAM_MOS.aab.pdf), [SCN 26-48](https://www.weather.gov/media/notification/pdf_2026/scn26-048_Updated_RRFS_and_REFS_Implementation_aae.pdf)). Their downloaders still fetch cycles up to the last one (2026-11-03 06Z), for retrospective runs, and fail immediately for later cycles. HiResW Guam was not retired. The S3 NAM archive (`noaa-nam-pds`) holds the Alaska, Hawaii and Puerto Rico nests; HiResW Hawaii/Puerto Rico was only on NOMADS, which keeps about two days, so its history is not available from this source.
@@ -102,6 +107,8 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **supp10** | Alaska | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
 | **supp12** | CONUS | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
+| **supp13** | `Region` | MRMS precipitation flag (hourly) | `MRMSPrecipFlagDownloader` |
+| **supp14** | `Region` | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
@@ -146,6 +153,8 @@ SuppPcp: [NBM]              # = 9, NBM Alaska APCP
 ```
 
 A product name is a data source, followed by a variant where the source has several products in one region (`NAMNest/RadiationOnly`, `HRRR/ExtAnA`). It selects that product for the region. Without `Region`, a product in several regions needs the region in the name: `HRRR:Alaska`, or `HRRR[Alaska]`, which YAML only accepts quoted in a list (`["HRRR[Alaska]"]`); a global source (`GFS`, `CFSv2`, `ERA5`) or one with a single product (`NDFD`) needs none. With `Region` set, a number for a product of another region (for example `SuppPcp: [8]`, NBM CONUS, with `Region: Alaska`) is an error, in both the engine and the extraction.
+
+`Region` also chooses the domain downloaded for products not tied to one (marked `Region` in the tables above); without it, such products are skipped with a warning.
 
 | Key | Names (numbers) |
 |:---|:---|

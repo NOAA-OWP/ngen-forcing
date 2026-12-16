@@ -99,6 +99,7 @@ def test_registrations_name_the_products():
     assert regs[(src.HRRRDownloader, Region.ALASKA)] == [
         "forecast HRRR[Alaska] (InputForcings 19)", "AnA HRRR[Alaska] (InputForcings 19)"]
     assert "second directory of StageIV[CONUS] (SuppPcp 12)" in regs[(src.MRMSMultiSensorDownloader, Region.CONUS)]
+    assert "AnA MRMSPrecipFlag (SuppPcp 13)" in regs[(src.MRMSPrecipFlagDownloader, Region.GUAM)]
 
 
 def test_every_downloader_class_is_registered_somewhere():
@@ -717,3 +718,44 @@ def test_polite_session_spaces_requests_to_rate_limited_hosts(monkeypatch):
 def test_probe_picks_last_cycles_before_retirement(tmp_path):
     cycle = probe_sources.pick_cycle(NAM_AK, dt.datetime(2026, 11, 10, 12), 26, str(tmp_path))
     assert cycle == nam.RETIRED_AFTER
+
+
+# ----------------------------------------------------------------------------- products without a region
+
+def test_precip_flag_is_stored_as_the_engine_reads_it(tmp_path):
+    (_, url, path), = files(make((src.MRMSPrecipFlagDownloader, Region.HAWAII), tmp_path))
+    assert url == (f"https://noaa-mrms-pds.s3.amazonaws.com/HAWAII/PrecipFlag_00.00/{DAY}/"
+                   f"MRMS_PrecipFlag_00.00_{DAY}-120000.grib2.gz")
+    # find_hourly_mrms_precip_flag: <dir>/PrecipFlag_00.00_YYYYMMDD-HH0000.grib2.gz
+    assert rel(path, tmp_path) == f"PrecipFlag_00.00_{DAY}-120000.grib2.gz"
+
+
+def test_precip_rate_is_stored_as_the_engine_reads_it(tmp_path):
+    found = files(make((src.MRMSPrecipRateDownloader, Region.CONUS), tmp_path))
+    # find_custom_freq_neighbors: <dir>/YYYYMMDD/MRMS_PrecipRate_00.00_YYYYMMDD-HHMMSS.grib2.gz
+    assert rel(found[1][2], tmp_path) == f"{DAY}/MRMS_PrecipRate_00.00_{DAY}-120200.grib2.gz"
+
+
+@pytest.mark.parametrize("supp,downloader", [
+    # supp             downloader
+    ("MRMSPrecipFlag", src.MRMSPrecipFlagDownloader),
+    ("MRMSPrecipRate", src.MRMSPrecipRateDownloader),
+])
+def test_product_without_a_region_is_fetched_for_the_configured_region(supp, downloader, caplog):
+    (job,) = fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"], region="Puerto Rico"))
+    assert (job.downloader, job.region) == (downloader, Region.PUERTO_RICO)
+    assert fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"])) == []
+    assert f"SuppPcp {supp} is not tied to a region and the configuration has no Region" in caplog.text
+
+
+@pytest.mark.parametrize("key,value,downloader,region", [
+    # key              value                     downloader               region
+    ("InputForcings",  "GFS/0p25",               src.GFSDownloader,       None),
+    ("SuppPcp",        "HiResWARW[Hawaii]",      src.HiResWARWDownloader, Region.HAWAII),
+    ("SuppPcp",        "HiResWARW[Puerto Rico]", src.HiResWARWDownloader, Region.PUERTO_RICO),
+])
+def test_forecast_registrations(key, value, downloader, region):
+    kw = ({"input_forcings": [value], "input_force_dirs": ["/x"]} if key == "InputForcings"
+          else {"supp_precip_forcings": [value], "supp_precip_dirs": ["/x"]})
+    (job,) = fe.build_jobs(config(ana_flag=0, **kw))
+    assert (job.downloader, job.region) == (downloader, region)

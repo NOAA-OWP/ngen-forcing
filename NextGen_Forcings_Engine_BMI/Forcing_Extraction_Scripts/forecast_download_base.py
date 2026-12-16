@@ -1000,6 +1000,8 @@ class FileSpec:
     remote_dir: str
     filename: str
     local_dir: str = ""
+    #: Name of the local file, if not ``filename``.
+    local_filename: str | None = None
 
 
 class FixedFileDownloader(ForecastDownloader, ABC):
@@ -1023,7 +1025,7 @@ class FixedFileDownloader(ForecastDownloader, ABC):
         return "/".join(p for p in parts if p)
 
     def _local_path(self, spec: FileSpec) -> str:
-        return os.path.join(str(self.out_dir), spec.local_dir, spec.filename)
+        return os.path.join(str(self.out_dir), spec.local_dir, spec.local_filename or spec.filename)
 
     def _cycle_files(self, d_start: datetime) -> list[tuple[str, str]]:
         return [(self._remote_url(spec), self._local_path(spec)) for spec in self.get_file_specs(d_start)]

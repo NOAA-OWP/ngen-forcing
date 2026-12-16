@@ -10,6 +10,7 @@ from Forcing_Extraction_Scripts.forecast_download_base import DataSource, FileSp
 __all__ = [
     "MRMSMultiSensorDownloader",
     "MRMSRadarOnlyDownloader",
+    "MRMSPrecipFlagDownloader",
     "MRMSPrecipRateDownloader",
 ]
 
@@ -69,6 +70,21 @@ class MRMSRadarOnlyDownloader(_MRMSBase):
         filename = f"MRMS_{product}_{date}-{d_start.strftime('%H')}0000.grib2.gz"
         # Stored locally under <domain>/<product>/<date>, as on the server.
         return [FileSpec(f"{product}/{date}", filename, f"{self.domain}/{product}/{date}")]
+
+
+class MRMSPrecipFlagDownloader(_MRMSBase):
+    """
+    Downloader for the hourly MRMS precipitation type flag (the file at the top of each hour).
+
+    Stored flat in ``out_dir`` without the ``MRMS_`` prefix, as the engine reads SuppPcp 13.
+    """
+
+    SOURCE = DataSource.MRMS_PRECIP_FLAG
+
+    def get_file_specs(self, d_start):
+        date = d_start.strftime("%Y%m%d")
+        name = f"PrecipFlag_00.00_{date}-{d_start.strftime('%H')}0000.grib2.gz"
+        return [FileSpec(f"PrecipFlag_00.00/{date}", f"MRMS_{name}", "", name)]
 
 
 class MRMSPrecipRateDownloader(_MRMSBase):

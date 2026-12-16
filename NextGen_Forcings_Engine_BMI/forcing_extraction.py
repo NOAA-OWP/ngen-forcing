@@ -40,9 +40,10 @@ def _supp(name: str, region: Region | None = None) -> ForcingProduct:
 CONUS, ALASKA, HAWAII, PUERTO_RICO = Region.CONUS, Region.ALASKA, Region.HAWAII, Region.PUERTO_RICO
 
 #: Products downloaded in forecast runs (AnAFlag 0), each by its downloader (sources.downloader_for),
-#: for the product's region.
+#: for the product's region or, for a product not tied to one, for the configured Region.
 FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
     _input("GFS"),
+    _input("GFS/0p25"),
     _input("HRRR", CONUS),
     _input("RAP", CONUS),
     _input("CFSv2"),
@@ -57,10 +58,14 @@ FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
     _input("NBM", CONUS),
     _input("NDFD", CONUS),
     _input("HRRRSubhourly", CONUS),
+    _supp("HiResWARW", HAWAII),
+    _supp("HiResWARW", PUERTO_RICO),
     _supp("NBM", CONUS),
     _supp("NBM", ALASKA),
     _supp("StageIV", ALASKA),
     _supp("StageIV", CONUS),
+    _supp("MRMSPrecipFlag"),
+    _supp("MRMSPrecipRate"),
     _supp("NBM", PUERTO_RICO),
 )
 
@@ -83,6 +88,8 @@ ANA_PRODUCTS: tuple[ForcingProduct, ...] = (
     _supp("MRMSMultiSensor", ALASKA),
     _supp("StageIV", ALASKA),
     _supp("StageIV", CONUS),
+    _supp("MRMSPrecipFlag"),
+    _supp("MRMSPrecipRate"),
     _supp("NBM", PUERTO_RICO),
     _supp("MRMSPrecipRate/SubhourlyCycling", CONUS),
 )
@@ -139,6 +146,13 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
                         product, product.key, product.number, mode)
             return
         region = product.region
+        if region is None and None not in downloader.REGIONS:
+            # A product not tied to one region is fetched for the configuration's Region.
+            region = cfg.region
+            if region is None:
+                LOG.warning("%s %s is not tied to a region and the configuration has no Region; skipping it.",
+                            product.key, product.name or product.number)
+                return
         jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout))
 
     if len(cfg.input_force_dirs) < len(cfg.input_forcings):
