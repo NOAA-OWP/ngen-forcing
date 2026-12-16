@@ -211,8 +211,9 @@ def source_label(source: Source) -> str:
 def probe_source(source: Source, *, probe_all: bool = False, now: datetime | None = None,
                  regs: dict[Source, list[str]] | None = None) -> SourceProbe:
     result = SourceProbe(source_label(source), registered_as=(regs or {}).get(source, []))
-    if source[0].probe_skip:
-        result.skipped = source[0].probe_skip
+    skip = source[0].probe_skip_reason()
+    if skip:
+        result.skipped = skip
         return result
     try:
         chosen = source_cycle(source, now)

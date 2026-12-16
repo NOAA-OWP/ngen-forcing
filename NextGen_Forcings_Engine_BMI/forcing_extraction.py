@@ -43,6 +43,7 @@ CONUS, ALASKA, HAWAII, PUERTO_RICO = Region.CONUS, Region.ALASKA, Region.HAWAII,
 #: Products downloaded in forecast runs (AnAFlag 0), each by its downloader (sources.downloader_for),
 #: for the product's region or, for a product not tied to one, for the configured Region.
 FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
+    _input("NLDAS2", CONUS),
     _input("NWMV3Retrospective"),
     _input("GFS"),
     _input("GFS/0p25"),

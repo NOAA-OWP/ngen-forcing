@@ -20,7 +20,7 @@ NOT_PROBED = {
 
 def _param(source):
     label = probe_sources.source_label(source)
-    reason = NOT_PROBED.get(label) or source[0].probe_skip
+    reason = NOT_PROBED.get(label) or source[0].probe_skip_reason()
     marks = [pytest.mark.skip(reason=reason)] if reason else []
     return pytest.param(source, marks=marks, id=label)
 
