@@ -66,7 +66,7 @@ class DataSource(_Named):
     Name of a data source (model, analysis or observation product), independent of region.
 
     The downloaders in ``Forcing_Extraction_Scripts/sources/`` are named by these, followed by the
-    run mode of a variant for Analysis and Assimilation runs (``HRRRAnA``).
+    run mode of a variant for Analysis and Assimilation runs (``HRRRAnA``, ``HRRRExtAnA``).
     """
 
     @classmethod

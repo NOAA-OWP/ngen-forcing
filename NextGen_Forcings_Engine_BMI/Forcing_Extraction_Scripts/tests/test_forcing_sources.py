@@ -34,7 +34,7 @@ def test_downloader_names_come_from_their_data_source():
     assert all(name == cls.__name__.removesuffix("Downloader") for name, cls in src.SOURCES.items())
     assert all(isinstance(cls.SOURCE, DataSource) for cls in src.DOWNLOADERS)
     assert {cls: cls.MODE for cls in src.DOWNLOADERS if cls.MODE} == {
-        src.HRRRAnADownloader: "AnA", src.HRRRSubhourlyAnADownloader: "AnA",
+        src.HRRRAnADownloader: "AnA", src.HRRRExtAnADownloader: "ExtAnA", src.HRRRSubhourlyAnADownloader: "AnA",
         src.NAMNestAnADownloader: "AnA", src.NBMAnADownloader: "AnA", src.RAPAnADownloader: "AnA"}
 
 

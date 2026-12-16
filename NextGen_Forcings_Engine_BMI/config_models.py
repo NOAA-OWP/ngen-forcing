@@ -83,6 +83,10 @@ class ForcingExtractionConfig:
     check_file_availability: int = 0
     #: Region of interest, or None if the configuration names none.
     region: typing.Optional[Region] = None
+    #: Minutes between output steps, between forecast cycles, and forecast cycle offset.
+    output_freq: int = 60
+    fcst_freq: int = 60
+    fcst_shift: int = 0
 
     def __post_init__(self) -> None:
         if self.region is not None:
@@ -123,4 +127,7 @@ class ForcingExtractionConfig:
             download_attempt_interval=int(data.get("download_attempt_interval", 10)),
             check_file_availability=int(data.get("check_file_availability", 0)),
             region=region,
+            output_freq=int(data.get("OutputFrequency", 60)),
+            fcst_freq=int(data.get("ForecastFrequency", 60)),
+            fcst_shift=int(data.get("ForecastShift", 0)),
         )

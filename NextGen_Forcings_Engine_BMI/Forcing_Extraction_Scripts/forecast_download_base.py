@@ -294,7 +294,7 @@ class ForecastDownloader(ABC):
     #: The data source this downloader fetches.
     SOURCE: typing.ClassVar[DataSource]
     #: The run mode a variant of a source is for, appended to its name: ``AnA`` for an Analysis and
-    #: Assimilation run; empty for forecasts.
+    #: Assimilation run, ``ExtAnA`` for an Alaska extended AnA run; empty for forecasts.
     MODE: typing.ClassVar[str] = ""
 
     default_lookback: int = 24
@@ -383,7 +383,7 @@ class ForecastDownloader(ABC):
 
     @classmethod
     def source_name(cls) -> str:
-        """The downloader's name: its source and mode, e.g. ``HRRR``, ``HRRRAnA``."""
+        """The downloader's name: its source and mode, e.g. ``HRRR``, ``HRRRAnA``, ``HRRRExtAnA``."""
         return f"{cls.SOURCE}{cls.MODE}"
 
     @classmethod

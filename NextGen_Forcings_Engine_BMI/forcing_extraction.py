@@ -4,6 +4,7 @@ import argparse
 import logging
 import math
 import sys
+import typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -77,6 +78,7 @@ ANA_PRODUCTS: tuple[ForcingProduct, ...] = (
     _input("NAMNest", PUERTO_RICO),
     _input("HRRR", ALASKA),
     _input("HRRR/AnA", ALASKA),
+    _input("HRRR/ExtAnA", ALASKA),
     _input("NBM", CONUS),
     _input("HRRRSubhourly", CONUS),
     _supp("MRMSRadarOnly", CONUS),
@@ -194,6 +196,21 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
     return jobs
 
 
+def engine_ana_begin(cfg: ForcingExtractionConfig) -> datetime:
+    """The engine's b_date_proc for an AnA run: core/time_handling.py calculate_lookback_window."""
+    d_lookback = cfg.b_date_proc - timedelta(minutes=cfg.look_back - cfg.output_freq)
+    step = math.ceil((d_lookback.hour * 60 + d_lookback.minute) / cfg.fcst_freq)
+    begin = datetime(d_lookback.year, d_lookback.month, d_lookback.day) + timedelta(minutes=cfg.fcst_freq * step)
+    return begin + timedelta(minutes=cfg.fcst_shift) if cfg.fcst_shift > 0 else begin
+
+
+def engine_ana_steps(cfg: ForcingExtractionConfig) -> tuple[datetime, int]:
+    """The first hour an AnA run processes, and how many (hourly) steps it takes."""
+    begin = engine_ana_begin(cfg)
+    span = cfg.b_date_proc - begin
+    return begin, math.floor((span.days * 1440 + span.seconds / 60) / cfg.fcst_freq) + 1
+
+
 def validate(cfg: ForcingExtractionConfig) -> None:
     """Reject configurations the extraction cannot interpret."""
     if cfg.ana_flag not in (0, 1):
@@ -221,8 +238,13 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         start_time = refcstbdate + timedelta(hours=1) + job.downloader.ana_window_shift
         max_forecast_hour = None
 
+    options: dict[str, typing.Any] = {"local_layout": job.local_layout} if job.local_layout is not None else {}
+    if cfg.ana_flag == 1 and job.product.variant in sources.RUN_MODES:
+        # Alaska AnA and extended AnA: their downloaders take the hours the run processes as their window.
+        begin, look_back_hours = engine_ana_steps(cfg)
+        start_time = begin + timedelta(hours=look_back_hours)
+
     ens_number = cfg.cfsv2EnsMember
-    options = {"local_layout": job.local_layout} if job.local_layout is not None else {}
     return job.downloader(
         region=job.region,
         out_dir=job.out_dir,
