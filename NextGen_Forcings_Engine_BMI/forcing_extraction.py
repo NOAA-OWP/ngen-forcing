@@ -106,6 +106,11 @@ SECOND_DIR_SRC: dict[ForcingProduct, tuple[Downloader, str]] = {
     _supp("StageIV", CONUS): (sources.MRMSMultiSensorDownloader, sources.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND),
 }
 
+#: Sources of products no downloader fetches, whose files the engine reads from a directory filled
+#: outside the extraction: CustomHourly (supplied by the user) and MRMS liquid water fraction (not
+#: published by MRMS). A configuration naming them is not an error; they are left out of the downloads.
+SUPPLIED_LOCALLY: frozenset[DataSource] = frozenset({DataSource.CUSTOM_HOURLY, DataSource.MRMS_LIQUID_WATER_FRACTION})
+
 #: Hourly MRMS MultiSensor QPE, which sub-hourly MRMS cycling also needs for bias correction.
 HOURLY_MRMS = _supp("MRMSMultiSensor", CONUS)
 
@@ -135,10 +140,23 @@ def _supp_dirs(cfg: ForcingExtractionConfig) -> list[str]:
 
 
 def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
-    """Translate a configuration into the list of downloader invocations it needs."""
+    """
+    Translate a configuration into the list of downloader invocations it needs.
+
+    Raises ValueError, naming every problem, if any product the configuration asks for cannot be
+    downloaded.
+    """
+    problems: list[str] = []
+    jobs = _collect_jobs(cfg, problems)
+    if problems:
+        raise ValueError("Cannot download every product the configuration asks for:\n  " + "\n  ".join(problems))
+    return jobs
+
+
+def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[ExtractionJob]:
     ana = cfg.ana_flag == 1
-    products = ANA_PRODUCTS if ana else FORECAST_PRODUCTS
-    mode = "AnA" if ana else "forecast"
+    products, other_products = (ANA_PRODUCTS, FORECAST_PRODUCTS) if ana else (FORECAST_PRODUCTS, ANA_PRODUCTS)
+    mode, other_mode = ("AnA", "forecast") if ana else ("forecast", "AnA")
     horizons = list(cfg.fcst_input_horizons)
     jobs: list[ExtractionJob] = []
 
@@ -146,9 +164,14 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
             local_layout: str | None = None) -> None:
         if downloader is None and product in products:
             downloader = sources.downloader_for(product, ana)
+        if downloader is None and product.source in SUPPLIED_LOCALLY:
+            LOG.info("%s (%s %s) is not downloaded; its files are supplied locally, in %s.",
+                     product, product.key, product.number, out_dir)
+            return
         if downloader is None:
-            LOG.warning("No downloader is registered for %s (%s %s) in %s mode; skipping it.",
-                        product, product.key, product.number, mode)
+            why = (f"is downloaded only in {other_mode} runs, and AnAFlag is {cfg.ana_flag}"
+                   if product in other_products else "has no source to download it from")
+            problems.append(f"{product} ({product.key} {product.number}) {why}.")
             return
         region = product.region
         if region is None and None not in downloader.REGIONS:
@@ -161,8 +184,8 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
                     raise ValueError(f"NWM_Geogrid {cfg.nwm_geogrid!r} is for {domain}, not the configured Region {region}.")
                 region = domain
             if region is None:
-                LOG.warning("%s %s is not tied to a region and the configuration has no Region; skipping it.",
-                            product.key, product.name or product.number)
+                problems.append(f"{product.key} {product.name or product.number} is not tied to a region "
+                                "and the configuration has no Region.")
                 return
         jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout))
 
@@ -189,7 +212,7 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
             downloader, layout = SECOND_DIR_SRC[product]
             add(product, supp_dirs[1], supp_horizon, downloader=downloader, local_layout=layout)
         else:
-            LOG.warning("%s has no second directory in SuppPcpDirectories; it will not be downloaded.", product)
+            problems.append(f"{product} needs a second SuppPcpDirectories entry, for its MRMS MultiSensor files.")
         return jobs
 
     if len(supp_dirs) < len(supp):
@@ -271,10 +294,10 @@ def main() -> None:
     parser.add_argument("cfg", type=Path, help="Path to YAML config file")
     args = parser.parse_args()
 
-    cfg: ForcingExtractionConfig = ForcingExtractionConfig.from_yaml_file(args.cfg)
     try:
+        cfg: ForcingExtractionConfig = ForcingExtractionConfig.from_yaml_file(args.cfg)
         retrieve_forcing(cfg)
-    except DownloadError as exc:
+    except (DownloadError, ValueError) as exc:
         LOG.error("%s", exc)
         sys.exit(1)
 

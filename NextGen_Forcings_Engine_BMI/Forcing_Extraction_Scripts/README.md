@@ -120,9 +120,9 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
-Engine products without an entry (for example 22) are skipped with a warning. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
+A configuration that names an engine product without an entry for its run mode (for example `ERA5` with `AnAFlag: 1`, or `AORC[Alaska]`, which has no published source) is rejected before anything is downloaded, with every such product listed. The exceptions are `CustomHourly` and `MRMSLiquidWaterFraction`, whose files are supplied locally: they are left out of the downloads, with an `INFO` message. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
 
-> **`supp11` / `supp12`**: the engine reads these as one `"<Stage IV dir>,<MRMS dir>"` input, so they must be the only `SuppPcp` option. Stage IV is downloaded into the first `SuppPcpDirectories` entry and MRMS MultiSensor (Alaska or CONUS) into the second, under `MultiSensor_QPE_01H_PassN/YYYYMMDD/`.
+> **`supp11` / `supp12`**: the engine reads these as one `"<Stage IV dir>,<MRMS dir>"` input, so they must be the only `SuppPcp` option. Stage IV is downloaded into the first `SuppPcpDirectories` entry and MRMS MultiSensor (Alaska or CONUS) into the second, under `MultiSensor_QPE_01H_PassN/YYYYMMDD/`. A configuration without the second directory is rejected.
 >
 > **`supp16`**: sub-hourly MRMS is downloaded under `<dir>/MRMS_SubHourly/YYYYMMDD/`, and hourly MultiSensor MRMS for bias correction under `<dir>/MRMS_Hourly/MultiSensor_QPE_01H_PassN_00.00/YYYYMMDD/`.
 >
@@ -162,7 +162,7 @@ SuppPcp: [NBM]              # = 9, NBM Alaska APCP
 
 A product name is a data source, followed by a variant where the source has several products in one region (`NAMNest/RadiationOnly`, `HRRR/ExtAnA`). It selects that product for the region. Without `Region`, a product in several regions needs the region in the name: `HRRR:Alaska`, or `HRRR[Alaska]`, which YAML only accepts quoted in a list (`["HRRR[Alaska]"]`); a global source (`GFS`, `CFSv2`, `ERA5`) or one with a single product (`NDFD`) needs none. With `Region` set, a number for a product of another region (for example `SuppPcp: [8]`, NBM CONUS, with `Region: Alaska`) is an error, in both the engine and the extraction.
 
-`Region` also chooses the domain downloaded for products not tied to one (marked `Region` in the tables above), and for NWM input `NWM_Geogrid` does, as for the engine (the two must agree). Without either, such products are skipped with a warning.
+`Region` also chooses the domain downloaded for products not tied to one (marked `Region` in the tables above), and for NWM input `NWM_Geogrid` does, as for the engine (the two must agree). Without either, a configuration naming such a product is rejected.
 
 | Key | Names (numbers) |
 |:---|:---|
@@ -176,7 +176,7 @@ Retrospective and reanalysis products (AORC, ERA5, NLDAS-2, NWM) are fetched for
 - **AORC and NWM**: without its input directory the engine opens the AWS zarr stores itself (`s3fs` with `xarray.open_mfdataset`), one per year for AORC (`noaa-nws-aorc-v1-1-1km/<year>.zarr`) and per domain for NWM. With the directory it reads hourly files from it, which these downloaders provide: NWM's retrospective NetCDF files as published, and AORC converted from the zarr stores (AORC is published only as zarr). Alaska AORC (21) has no published source.
 - **ERA5** needs a Copernicus CDS account (`~/.cdsapirc`). The engine reads the first file in its directory, so the directory should hold only the downloaded file.
 - **NLDAS-2** needs an Earthdata Login (`~/.netrc` or `EARTHDATA_TOKEN`); without one, `probe_sources.py` and the live tests skip it. GES DISC now serves only version 2.0 NetCDF files; the engine here still reads the retired version 002 GRIB files. The engine change to read the NetCDF files (`InputForcingTypes: ["NETCDF"]`) is on the `engine-fixes-on-ensemble` branch, based on `ensemble_mvp_fy2026_work`.
-- **No downloader**: `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user).
+- **No downloader**: `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user). A configuration may name them; the extraction leaves them out.
 
 `convert_config_names.py` converts an existing configuration: it adds `Region` and replaces the numbers that have a name, changing only those lines. The region is taken from the products the configuration selects (and from `NWM_Geogrid` for NWM input, an existing `Region`, or `--region`); a configuration of global products only, such as GFS, needs `--region`. If these disagree, or anything else is inconsistent, it lists every problem, writes nothing and exits with status 1.
 
