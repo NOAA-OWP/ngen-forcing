@@ -11,11 +11,11 @@ import gzip
 import logging
 import os
 import sys
-from pathlib import Path
 
 import pytest
 
 import forcing_extraction as fe
+from conftest import SHIPPED_CONFIGS, config_id
 from config_models import ForcingExtractionConfig
 from Forcing_Extraction_Scripts import forecast_download_base as fdb
 from Forcing_Extraction_Scripts import download, probe_sources
@@ -37,7 +37,6 @@ def http_date(when):
     return email.utils.format_datetime(when.replace(tzinfo=dt.timezone.utc), usegmt=True)
 
 
-CONFIG_DIR = Path(fe.__file__).resolve().parent / "BMI_NextGen_Configs"
 
 
 def make(source, out_dir, start=CYCLE + dt.timedelta(hours=1), **overrides):
@@ -163,10 +162,9 @@ def test_parse_source():
         src.parse_source("ECMWF")
 
 
-SHIPPED_CONFIGS = sorted(CONFIG_DIR.glob("**/config.yml"))
 
 
-@pytest.mark.parametrize("path", SHIPPED_CONFIGS, ids=lambda p: str(p.relative_to(CONFIG_DIR).parent))
+@pytest.mark.parametrize("path", SHIPPED_CONFIGS, ids=config_id)
 def test_shipped_config_builds_downloaders(path, tmp_path):
     cfg = ForcingExtractionConfig.from_yaml_file(path)
     if cfg.ana_flag == 1:

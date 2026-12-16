@@ -4,10 +4,7 @@ engine and the extraction, and the resolution of InputForcings / SuppPcp values.
 """
 
 
-from pathlib import Path
-
 import pytest
-import yaml
 
 import forcing_extraction as fe
 from config_models import ForcingExtractionConfig
@@ -16,8 +13,6 @@ from Forcing_Extraction_Scripts import sources as src
 from NextGen_Forcings_Engine import forcing_sources as fs
 from NextGen_Forcings_Engine.forcing_sources import DataSource, Region
 
-
-CONFIG_DIR = Path(fe.__file__).resolve().parent / "BMI_NextGen_Configs"
 
 CONUS, ALASKA, HAWAII, PR = Region.CONUS, Region.ALASKA, Region.HAWAII, Region.PUERTO_RICO
 
@@ -172,16 +167,3 @@ def test_extraction_config_without_region_is_unchanged():
 def test_extraction_config_rejects_a_number_for_another_region():
     with pytest.raises(ValueError, match="SuppPcp 8 .* is for region CONUS, not the configured Region Alaska"):
         _extraction_config(Region="Alaska", InputForcings=[3], SuppPcp=[8])
-
-
-# ----------------------------------------------------------------------------- shipped configurations
-
-SHIPPED = sorted(CONFIG_DIR.glob("*/**/config.yml"))
-
-
-@pytest.mark.parametrize("path", SHIPPED, ids=lambda p: str(p.relative_to(CONFIG_DIR).parent))
-def test_shipped_config_numbers_suit_its_region(path):
-    data = yaml.safe_load(path.read_text())
-    region = Region.parse(path.relative_to(CONFIG_DIR).parts[0])
-    resolve_input_forcings(data.get("InputForcings", []), region)
-    resolve_supp_pcp(data.get("SuppPcp", []), region)

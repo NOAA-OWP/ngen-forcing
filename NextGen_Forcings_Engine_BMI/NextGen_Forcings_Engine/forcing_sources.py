@@ -332,6 +332,20 @@ def resolve_numbers(values: typing.Iterable[typing.Any], key: ForcingKey | str,
     return [p.number for p in resolve_products(values, key, region)]
 
 
+#: Domain at the end of an NWM_Geogrid file name -> its region, as core/config.py reads it for NWM input.
+NWM_GEOGRID_REGIONS: typing.Mapping[str, Region] = {
+    "CONUS": Region.CONUS, "HI": Region.HAWAII, "PRVI": Region.PUERTO_RICO, "AK": Region.ALASKA}
+
+
+def nwm_geogrid_region(geogrid: str) -> Region:
+    """The region of an ``NWM_Geogrid`` file (``geo_em_<domain>.nc``)."""
+    suffix = str(geogrid).split("/")[-1].split("_")[-1].split(".")[0]
+    if suffix not in NWM_GEOGRID_REGIONS:
+        raise ValueError(f"{geogrid!r} names no known domain; its file name must end in "
+                         f"{', '.join('_' + s for s in NWM_GEOGRID_REGIONS)}.")
+    return NWM_GEOGRID_REGIONS[suffix]
+
+
 def config_region(cfg: typing.Mapping[str, typing.Any]) -> Region | None:
     """The ``Region`` of a configuration, or None when it has none (absent, null or empty)."""
     value = cfg.get("Region")
@@ -341,5 +355,5 @@ def config_region(cfg: typing.Mapping[str, typing.Any]) -> Region | None:
 
 
 __all__ = ["DataSource", "ForcingKey", "ForcingProduct", "INPUT_FORCINGS", "Region", "SUPP_PCP", "TABLES",
-           "Variant", "config_region", "find_product", "parse_name", "product", "resolve_numbers",
+           "Variant", "config_region", "find_product", "nwm_geogrid_region", "parse_name", "product", "resolve_numbers",
            "resolve_products", "split_region"]

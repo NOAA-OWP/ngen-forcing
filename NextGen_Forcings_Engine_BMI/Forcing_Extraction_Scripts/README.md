@@ -151,6 +151,13 @@ A product name is a data source, followed by a variant where the source has seve
 
 The data source names are those of the downloaders above without their run mode (`AnA`; the `AnAFlag` selects it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders.
 
+`convert_config_names.py` converts an existing configuration: it adds `Region` and replaces the numbers that have a name, changing only those lines. The region is taken from the products the configuration selects (and from `NWM_Geogrid` for NWM input, an existing `Region`, or `--region`); a configuration of global products only, such as GFS, needs `--region`. If these disagree, or anything else is inconsistent, it lists every problem, writes nothing and exits with status 1.
+
+```bash
+python convert_config_names.py ./BMI_NextGen_Configs/Alaska/Short_Range/hydrofabric/config.yml --in-place
+python convert_config_names.py ./BMI_NextGen_Configs/CONUS/Medium_Range/hydrofabric/config.yml --region CONUS -o named.yml
+```
+
 ## Preprocessing and Extraction Are Separate Steps
 
 A forcing engine run needs two things prepared from its configuration file, by two separate commands run from `NextGen_Forcings_Engine_BMI/`:
