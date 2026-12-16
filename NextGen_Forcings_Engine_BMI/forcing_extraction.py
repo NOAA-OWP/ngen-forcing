@@ -23,6 +23,7 @@ from NextGen_Forcings_Engine.forcing_sources import (
     ForcingProduct,
     Variant,
     find_product,
+    nwm_geogrid_region,
 )
 
 LOG = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ CONUS, ALASKA, HAWAII, PUERTO_RICO = Region.CONUS, Region.ALASKA, Region.HAWAII,
 #: Products downloaded in forecast runs (AnAFlag 0), each by its downloader (sources.downloader_for),
 #: for the product's region or, for a product not tied to one, for the configured Region.
 FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
+    _input("NWMV3Retrospective"),
     _input("GFS"),
     _input("GFS/0p25"),
     _input("HRRR", CONUS),
@@ -149,8 +151,14 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
             return
         region = product.region
         if region is None and None not in downloader.REGIONS:
-            # A product not tied to one region is fetched for the configuration's Region.
+            # A product not tied to one region is fetched for the configuration's: its Region, or for
+            # NWM input the domain of NWM_Geogrid, as the engine reads it.
             region = cfg.region
+            if product.source is DataSource.NWM_V3_RETROSPECTIVE and cfg.nwm_geogrid:
+                domain = nwm_geogrid_region(cfg.nwm_geogrid)
+                if region not in (None, domain):
+                    raise ValueError(f"NWM_Geogrid {cfg.nwm_geogrid!r} is for {domain}, not the configured Region {region}.")
+                region = domain
             if region is None:
                 LOG.warning("%s %s is not tied to a region and the configuration has no Region; skipping it.",
                             product.key, product.name or product.number)
