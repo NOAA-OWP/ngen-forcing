@@ -45,6 +45,7 @@ CONUS, ALASKA, HAWAII, PUERTO_RICO = Region.CONUS, Region.ALASKA, Region.HAWAII,
 FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
     _input("NLDAS2", CONUS),
     _input("AORC", CONUS),
+    _input("ERA5"),
     _input("NWMV3Retrospective"),
     _input("GFS"),
     _input("GFS/0p25"),

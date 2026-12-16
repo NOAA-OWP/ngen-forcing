@@ -1,6 +1,6 @@
 """
-Offline tests for the downloaders of hourly records: NWM retrospective, NLDAS-2 and AORC. Conversion
-tests need xarray, zarr and netCDF4, and are skipped without them.
+Offline tests for the downloaders of hourly records and reanalyses: NWM retrospective, NLDAS-2, AORC
+and ERA5. Conversion tests need xarray, zarr and netCDF4, and are skipped without them.
 """
 
 import datetime as dt
@@ -12,7 +12,7 @@ from Forcing_Extraction_Scripts import forecast_download_base as fdb
 from Forcing_Extraction_Scripts import probe_sources
 from Forcing_Extraction_Scripts import sources as src
 from Forcing_Extraction_Scripts.forecast_download_base import Region
-from Forcing_Extraction_Scripts.sources import aorc, nldas
+from Forcing_Extraction_Scripts.sources import aorc, era5, nldas
 
 START = dt.datetime(2011, 3, 1, 1)
 
@@ -135,3 +135,55 @@ def test_aorc_conversion(tmp_path):
             assert np.allclose(nc[v][0, :, :], ref[v].values)
         assert np.allclose(nc["latitude"][:], ref.latitude.values)
         assert netCDF4.num2date(nc["time"][0], nc["time"].units) == dt.datetime(2011, 3, 1, 2)
+
+
+# ----------------------------------------------------------------------------- ERA5
+
+def test_era5_is_one_file_for_the_run(tmp_path):
+    ((url, name),) = remote(make(src.ERA5Downloader, Region.CONUS, tmp_path, hours=241), tmp_path)
+    assert (url, name) == ("cds://reanalysis-era5-single-levels#2011-03-01T01/2011-03-11T01",
+                           "ERA5_2011030101_2011031101.nc")
+
+
+def test_era5_requests_a_month_at_a_time(tmp_path):
+    downloader = make(src.ERA5Downloader, Region.ALASKA, tmp_path)
+    requests = downloader._requests(dt.datetime(2011, 2, 27, 5), dt.datetime(2011, 3, 2, 4))
+    assert [(r["year"], r["month"], r["day"]) for r in requests] == [
+        (["2011"], ["02"], ["27", "28"]), (["2011"], ["03"], ["01", "02"])]
+    assert requests[0]["area"] == [72.0, -180.0, 50.0, -129.0]
+    assert sorted(requests[0]["variable"]) == sorted(era5.VARIABLES)
+
+
+def _cds_file(path, xr, np, start, hours, names):
+    times = [start + dt.timedelta(hours=h) for h in range(hours)]
+    lat, lon = np.array([40.0, 39.75]), np.array([-105.0, -104.75])
+    data = {n: (("valid_time", "latitude", "longitude"), np.full((hours, 2, 2), i, "f4")) for i, n in enumerate(names)}
+    xr.Dataset(data, coords={"valid_time": times, "latitude": lat, "longitude": lon,
+                             "number": 0, "expver": ("valid_time", ["0001"] * hours)}).to_netcdf(path)
+
+
+def test_era5_combine_gives_the_engine_names(tmp_path):
+    xr = pytest.importorskip("xarray")
+    np = pytest.importorskip("numpy")
+    netCDF4 = pytest.importorskip("netCDF4")
+    instant = ["t2m", "d2m", "u10", "v10", "sp"]
+    means = ["avg_tprate", "avg_sdswrf", "avg_sdlwrf"]
+    paths = []
+    for month, start, hours in ((2, dt.datetime(2011, 2, 28), 24), (3, dt.datetime(2011, 3, 1), 24)):
+        for kind, names in (("instant", instant), ("accum", means)):
+            paths.append(str(tmp_path / f"{month}_{kind}.nc"))
+            _cds_file(paths[-1], xr, np, start, hours, names)
+    out = tmp_path / "ERA5.nc"
+    era5.combine(paths, dt.datetime(2011, 2, 28, 22), dt.datetime(2011, 3, 1, 2), str(out))
+    with netCDF4.Dataset(out) as nc:  # regrid_era5 reads 'time' with its units, and the names of 23
+        times = netCDF4.num2date(nc["time"][:], nc["time"].units, only_use_cftime_datetimes=False)
+        assert [t.strftime("%d %H") for t in times] == ["28 22", "28 23", "01 00", "01 01", "01 02"]
+        assert set(era5.VARIABLES.values()) <= set(nc.variables)
+
+
+def test_era5_combine_rejects_missing_fields(tmp_path):
+    xr = pytest.importorskip("xarray")
+    np = pytest.importorskip("numpy")
+    _cds_file(tmp_path / "a.nc", xr, np, dt.datetime(2011, 3, 1), 3, ["t2m", "d2m"])
+    with pytest.raises(fdb.DownloadError, match="The CDS files lack u10, v10, mtpr"):
+        era5.combine([str(tmp_path / "a.nc")], dt.datetime(2011, 3, 1), dt.datetime(2011, 3, 1, 2), str(tmp_path / "o.nc"))
