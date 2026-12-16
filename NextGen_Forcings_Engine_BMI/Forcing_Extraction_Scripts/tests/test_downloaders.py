@@ -177,8 +177,7 @@ def test_parse_source():
 @pytest.mark.parametrize("path", SHIPPED_CONFIGS, ids=config_id)
 def test_shipped_config_builds_downloaders(path, tmp_path):
     cfg = ForcingExtractionConfig.from_yaml_file(path)
-    if cfg.ana_flag == 1:
-        fe.validate(cfg)
+    fe.validate(cfg)
     if find_product("InputForcings", "AORC[Alaska]") in cfg.input_forcings:
         with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
             fe.build_jobs(cfg)
@@ -693,6 +692,109 @@ def test_supp_dirs_must_match_supp_pcp():
     with pytest.raises(ValueError, match="SuppPcpDirectories"):
         fe.build_jobs(config(supp_precip_forcings=["MRMSRadarOnly", "MRMSMultiSensor[Hawaii]"],
                              supp_precip_dirs=["/only-one"]))
+
+
+# ----------------------------------------------------------------------------- InputMandatory and SuppPcpMandatory
+
+def test_optional_product_downloads_the_files_it_can(server, tmp_path, caplog):
+    downloader = make(HRRR_ANA, tmp_path, lookback_hours=2, mandatory=False)
+    (_, missing, _), (_, present, path) = files(downloader)
+    server.add(present)
+    assert downloader.run() is False
+    assert os.path.isfile(path)
+    assert [f.split(" after ")[0] for f in downloader.failures] == [f"Failed to download {missing}"]
+    assert any(r.levelname == "WARNING" and missing in r.message for r in caplog.records)
+
+
+def test_mandatory_product_stops_at_a_failed_file(server, tmp_path):
+    downloader = make(HRRR_ANA, tmp_path, lookback_hours=2)
+    (_, missing, _), (_, present, path) = files(downloader)
+    server.add(present)
+    with pytest.raises(fdb.DownloadError, match=missing):
+        downloader.run()
+    assert not os.path.exists(path)
+
+
+def test_retired_optional_product_is_reported_without_raising(server, tmp_path):
+    downloader = make(NAM_AK, tmp_path, start=dt.datetime(2026, 11, 10, 13), mandatory=False)
+    assert downloader.run() is False
+    assert "retired on 2026-11-03" in downloader.failures[0] and server.gets == []
+
+
+def mandatory_config(tmp_path, input_mandatory, supp_mandatory, **kw):
+    return config(input_forcings=["HRRR[CONUS]"], input_force_dirs=[str(tmp_path / "hrrr")],
+                  input_mandatory=input_mandatory, supp_precip_forcings=["MRMSMultiSensor[CONUS]"],
+                  supp_precip_dirs=[str(tmp_path / "mrms")], supp_precip_mandatory=supp_mandatory,
+                  max_download_attempts=1, download_attempt_interval=0, **kw)
+
+
+def job_files(cfg):
+    return [files(fe.make_downloader(cfg, job)) for job in fe.build_jobs(cfg)]
+
+
+def test_optional_product_failure_is_a_warning(server, tmp_path, caplog):
+    cfg = mandatory_config(tmp_path, [1], [0])
+    hrrr, mrms = job_files(cfg)
+    for _, url, _ in hrrr:
+        server.add(url)
+    fe.retrieve_forcing(cfg)
+    assert all(os.path.isfile(path) for _, _, path in hrrr)
+    assert "MRMSMultiSensor[CONUS] is not mandatory" in caplog.text
+
+
+def test_mandatory_product_failure_ends_the_run_after_the_others(server, tmp_path):
+    cfg = mandatory_config(tmp_path, [1], [1])
+    hrrr, mrms = job_files(cfg)
+    for _, url, _ in mrms:
+        server.add(url, gzip.compress(b"GRIB\x00\x00\x00\x02payload"))
+    with pytest.raises(fdb.DownloadError, match=r"Mandatory products are incomplete:\n  HRRR\[CONUS\] \(HRRRAnA\[CONUS\]\)"):
+        fe.retrieve_forcing(cfg)
+    assert all(os.path.isfile(path) for _, _, path in mrms)
+
+
+@pytest.mark.parametrize("supp_mandatory,fails", [([0], False), ([1], True)])
+def test_availability_check_follows_the_flags(server, tmp_path, supp_mandatory, fails):
+    cfg = mandatory_config(tmp_path, [1], supp_mandatory, check_file_availability=1)
+    hrrr, _ = job_files(cfg)
+    for _, url, _ in hrrr:
+        server.add(url)
+    if fails:
+        with pytest.raises(fdb.DownloadError, match="MRMSMultiSensor.*files are missing upstream"):
+            fe.retrieve_forcing(cfg)
+    else:
+        fe.retrieve_forcing(cfg)
+
+
+def test_missing_flags_mean_mandatory():
+    (job,) = fe.build_jobs(config(input_forcings=["HRRR[CONUS]"], input_force_dirs=["/h"]))
+    assert job.mandatory
+
+
+@pytest.mark.parametrize("supp,dirs", [
+    # supp                                dirs
+    (["StageIV[CONUS]"],                  ["/s4", "/mrms"]),
+    (["MRMSPrecipRate/SubhourlyCycling"], ["/m"]),
+])
+def test_paired_downloads_share_their_flag(supp, dirs):
+    jobs = fe.build_jobs(config(supp_precip_forcings=supp, supp_precip_dirs=dirs, supp_precip_mandatory=[0]))
+    assert len(jobs) == 2 and not any(job.mandatory for job in jobs)
+
+
+def test_flags_reach_the_downloader():
+    cfg = config(input_forcings=["HRRR[CONUS]", "RAP[CONUS]"], input_force_dirs=["/h", "/r"], input_mandatory=[0, 1])
+    assert [fe.make_downloader(cfg, job).mandatory for job in fe.build_jobs(cfg)] == [False, True]
+
+
+@pytest.mark.parametrize("kw,match", [
+    # kw                                                                           match
+    ({"input_forcings": ["GFS"], "input_mandatory": [1, 1]},                      "InputMandatory must have one value per product, got 2 for 1"),
+    ({"input_forcings": ["GFS"], "input_mandatory": [2]},                         r"InputMandatory values must be 0 or 1, got \[2\]"),
+    ({"supp_precip_forcings": ["MRMSRadarOnly"], "supp_precip_mandatory": []},    "SuppPcpMandatory must have one value per product, got 0 for 1"),
+    ({"supp_precip_forcings": ["MRMSRadarOnly"], "supp_precip_mandatory": ["0"]}, r"SuppPcpMandatory values must be 0 or 1, got \['0'\]"),
+])
+def test_validate_rejects_bad_flags(kw, match):
+    with pytest.raises(ValueError, match=match):
+        fe.validate(config(**kw))
 
 
 # ----------------------------------------------------------------------------- retired products

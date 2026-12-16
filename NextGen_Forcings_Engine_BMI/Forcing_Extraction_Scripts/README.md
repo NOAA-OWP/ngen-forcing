@@ -36,6 +36,15 @@ All downloaders inherit from `ForecastDownloader` (`forecast_download_base.py`),
 3. **Download**: Fetches each needed file with retries and timeouts, verifies the byte count (and the MD5 when the ETag is a plain MD5), and publishes it atomically. Interrupted transfers resume with `Range`/`If-Range`.
 4. **Availability Verification** (`check_file_availability: 1`): Sends `HTTP HEAD` requests instead of downloading and classifies each file as missing upstream, not downloaded, current, changed upstream, size mismatch, or without stored validators.
 
+### Mandatory products
+
+`forcing_extraction.py` treats a product whose files cannot all be downloaded, or are not all available upstream, as the engine treats its missing files, by its `InputMandatory` or `SuppPcpMandatory` value:
+
+- **0** (the engine runs on without the files): the files that can be downloaded are, and the rest are reported with a warning.
+- **1**, or no value given: the product's download stops at its first failure. The other products are still downloaded, and the run then fails, listing every mandatory product that is incomplete.
+
+Stage IV and its MRMS MultiSensor files (`supp11`, `supp12`), and sub-hourly MRMS with its hourly MRMS, take the value of their `SuppPcp` entry.
+
 ### Change detection
 
 Each downloaded file gets a sidecar `.<name>.meta.json` recording the upstream `ETag`, `Last-Modified` and size. On later runs:

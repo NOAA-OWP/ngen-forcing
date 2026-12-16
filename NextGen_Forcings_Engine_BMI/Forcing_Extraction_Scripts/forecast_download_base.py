@@ -340,6 +340,7 @@ class ForecastDownloader(ABC):
         revalidate: bool = False,
         *,
         region: Region | str | None,
+        mandatory: bool = True,
     ) -> None:
         #: Region this instance downloads (None for a global source), and the source's settings for it.
         self.region: Region | None = self.resolve_region(region)
@@ -362,6 +363,11 @@ class ForecastDownloader(ABC):
         self.max_forecast_hour: int | None = max_forecast_hour
         #: Revalidate existing files of immutable products too (normally skipped without a request).
         self.revalidate: bool = revalidate
+        #: False for a product the engine runs on without (InputMandatory or SuppPcpMandatory 0): a file
+        #: that cannot be downloaded is then reported and the other files are still fetched.
+        self.mandatory: bool = mandatory
+        #: Why files of a product that is not mandatory could not be downloaded, from the last run.
+        self.failures: list[str] = []
 
         self.last_hour: bool | None = None
         self._cycle_time: datetime | None = None
@@ -487,13 +493,23 @@ class ForecastDownloader(ABC):
         Execute cleanup and downloads, or verify file availability.
 
         Returns True on success. In availability-check mode, returns False if any file is missing
-        upstream. Raises DownloadError if a required download fails.
+        upstream. Otherwise a failed download raises DownloadError for a mandatory product, and for
+        one that is not makes this return False, with the reasons in ``failures``, once every other
+        file has been fetched.
         """
+        self.failures = []
         if self.check_file_availability == 1:
             return self._check_data_availability()
         self._cleanup_old_data()
         self._download_data()
-        return True
+        return not self.failures
+
+    def _fail(self, exc: DownloadError) -> None:
+        """Raise ``exc`` for a mandatory product; for one that is not, record it and carry on."""
+        if self.mandatory:
+            raise exc
+        LOG.warning("%s", exc)
+        self.failures.append(str(exc))
 
     @property
     @abstractmethod
@@ -661,10 +677,14 @@ class ForecastDownloader(ABC):
             processed += 1
             problem = self.retirement_problem(d_start)
             if problem:
-                raise DownloadError(problem)
+                self._fail(DownloadError(problem))
+                continue
             for url, out_path in files:
                 if self._needs_download(out_path, url):
-                    self._download_file(url, out_path)
+                    try:
+                        self._download_file(url, out_path)
+                    except DownloadError as exc:
+                        self._fail(exc)
 
         if processed == 0:
             self._warn_nothing_processed()
@@ -943,7 +963,7 @@ class ForecastDownloader(ABC):
         for d_start, files in self._cycles():
             problem = self.retirement_problem(d_start)
             if problem:
-                LOG.error("%s", problem)
+                LOG.log(logging.ERROR if self.mandatory else logging.WARNING, "%s", problem)
                 counts[self.MISSING_UPSTREAM] += sum(len(self._part_urls(u, p)) for u, p in files)
                 continue
             for url, out_path in files:
@@ -1004,7 +1024,7 @@ class ForecastDownloader(ABC):
             if attempt < attempts:
                 time.sleep(self.download_attempt_interval)
 
-        level = logging.WARNING if (self.last_hour and self.subhourly_avg) else logging.ERROR
+        level = logging.WARNING if (self.last_hour and self.subhourly_avg) or not self.mandatory else logging.ERROR
         LOG.log(level, "Not available after %d attempt(s): %s (%s)", attempts, url, last_error)
         return None
 
