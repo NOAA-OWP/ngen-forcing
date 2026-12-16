@@ -578,7 +578,7 @@ def test_ndfd_rejects_issuance_from_another_cycle(server, tmp_path):
 # ----------------------------------------------------------------------------- orchestrator
 
 def test_stage4_options_also_fetch_mrms():
-    jobs = fe.build_jobs(config(supp_precip_forcings=[12], supp_precip_dirs=["/s4", "/mrms"]))
+    jobs = fe.build_jobs(config(supp_precip_forcings=["StageIV[CONUS]"], supp_precip_dirs=["/s4", "/mrms"]))
     assert [(j.downloader, j.region, j.out_dir, j.local_layout) for j in jobs] == [
         (src.StageIVDownloader, Region.CONUS, "/s4", None),
         (src.MRMSMultiSensorDownloader, Region.CONUS, "/mrms", src.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND),
@@ -587,7 +587,8 @@ def test_stage4_options_also_fetch_mrms():
 
 
 def test_job_region_and_layout_reach_the_downloader(tmp_path):
-    cfg = config(supp_precip_forcings=[11], supp_precip_dirs=[str(tmp_path / "s4"), str(tmp_path / "mrms")])
+    cfg = config(supp_precip_forcings=["StageIV[Alaska]"],
+                 supp_precip_dirs=[str(tmp_path / "s4"), str(tmp_path / "mrms")])
     stage4, mrms = (fe.make_downloader(cfg, job) for job in fe.build_jobs(cfg))
     assert isinstance(stage4, src.StageIVDownloader) and stage4.region is Region.ALASKA
     assert isinstance(mrms, src.MRMSMultiSensorDownloader) and mrms.region is Region.ALASKA
@@ -621,7 +622,7 @@ def test_downloader_for_follows_the_names(key, name, ana, expected):
 
 
 def test_subhourly_mrms_adds_dated_hourly_mrms():
-    jobs = fe.build_jobs(config(supp_precip_forcings=[16], supp_precip_dirs=["/m"]))
+    jobs = fe.build_jobs(config(supp_precip_forcings=["MRMSPrecipRate/SubhourlyCycling"], supp_precip_dirs=["/m"]))
     assert [(str(j.product), j.out_dir, j.local_layout) for j in jobs] == [
         ("MRMSPrecipRate/SubhourlyCycling[CONUS]", "/m/MRMS_SubHourly", None),
         ("MRMSMultiSensor[CONUS]", "/m/MRMS_Hourly", src.MRMSMultiSensorDownloader.LAYOUT_DATED),
@@ -629,8 +630,8 @@ def test_subhourly_mrms_adds_dated_hourly_mrms():
 
 
 def test_ana_window_shift_comes_from_the_source(tmp_path):
-    cfg = config(input_forcings=[5], input_force_dirs=[str(tmp_path)],
-                 supp_precip_forcings=[2], supp_precip_dirs=[str(tmp_path)])
+    cfg = config(input_forcings=["HRRR[CONUS]"], input_force_dirs=[str(tmp_path)],
+                 supp_precip_forcings=["MRMSMultiSensor[CONUS]"], supp_precip_dirs=[str(tmp_path)])
     hrrr, mrms = (fe.make_downloader(cfg, job) for job in fe.build_jobs(cfg))
     assert hrrr.start_time == CYCLE + dt.timedelta(hours=1)
     assert mrms.start_time == CYCLE + dt.timedelta(hours=2)
@@ -677,7 +678,7 @@ def test_every_problem_is_reported():
 
 
 def test_forecast_horizon_is_passed_as_cap(tmp_path):
-    cfg = config(ana_flag=0, input_forcings=[3], input_force_dirs=[str(tmp_path)], fcst_input_horizons=[14400])
+    cfg = config(ana_flag=0, input_forcings=["GFS"], input_force_dirs=[str(tmp_path)], fcst_input_horizons=[14400])
     (job,) = fe.build_jobs(cfg)
     assert fe.make_downloader(cfg, job).max_forecast_hour == 240
 
@@ -688,9 +689,10 @@ def test_validate_rejects_bad_configs(kw, match):
         fe.validate(config(**kw))
 
 
-def test_supp_dirs_must_match_supp_ids():
+def test_supp_dirs_must_match_supp_pcp():
     with pytest.raises(ValueError, match="SuppPcpDirectories"):
-        fe.build_jobs(config(supp_precip_forcings=[1, 6], supp_precip_dirs=["/only-one"]))
+        fe.build_jobs(config(supp_precip_forcings=["MRMSRadarOnly", "MRMSMultiSensor[Hawaii]"],
+                             supp_precip_dirs=["/only-one"]))
 
 
 # ----------------------------------------------------------------------------- retired products
