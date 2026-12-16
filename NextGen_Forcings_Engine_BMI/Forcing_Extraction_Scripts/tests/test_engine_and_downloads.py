@@ -43,7 +43,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 EXPECTED_FAILURES = [
     ("Alaska AnA and extended AnA: engine and extraction use other HRRR files than operations, and than each other",
      "time download cycle", ["Alaska/*/HRRR/AnA", "Alaska/*/HRRR/ExtAnA"]),
-    ("HRRR/ExtAnA is not downloaded", "label time download cycle", ["Alaska/extended_AnA/*"]),
     ("Alaska AnA times are set two hours before the end of a step, not one", "label time download",
      ["Alaska/AnA/*", "Alaska/extended_AnA/*"]),
     ("CONUS AnA looks for RAP and HRRR files valid an hour late, which are not downloaded, and stops",
