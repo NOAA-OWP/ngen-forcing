@@ -11,6 +11,7 @@ There is one downloader class per source (model or observation product), in `sou
 | Module | Classes | Regions |
 |:---|:---|:---|
 | `sources/gfs.py` | `GFSDownloader` | none (global) |
+| `sources/aorc.py` | `AORCDownloader` (zarr to hourly NetCDF; needs xarray, zarr, s3fs, netCDF4) | CONUS |
 | `sources/cfs.py` | `CFSv2Downloader` | none (global) |
 | `sources/hrrr.py` | `HRRRDownloader`, `HRRRAnADownloader`, `HRRRSubhourlyDownloader`, `HRRRSubhourlyAnADownloader` | CONUS, Alaska |
 | `sources/hrrr.py` | `HRRRExtAnADownloader` | Alaska |
@@ -64,6 +65,7 @@ Listed in `FORECAST_PRODUCTS` in `NextGen_Forcings_Engine_BMI/forcing_extraction
 | **7** | (global) | CFSv2 (members 01-04) | `CFSv2Downloader` | AWS S3 (`noaa-cfs-pds`) | 0-720, 6-hourly |
 | **8** | Hawaii | HIRESW WRF-ARW | `HiResWARWDownloader` | NOMADS HTTPS | 1-48 |
 | **9** | (global) | GFS (read as the 0.25-degree product; same files as 3) | `GFSDownloader` | AWS S3 (`noaa-gfs-bdp-pds`) | 1-384 |
+| **12** | CONUS | AORC v1.1, hourly `AORC-OWP_YYYYMMDDHH[z].nc4` converted from the yearly zarr stores | `AORCDownloader` | AWS S3 (`noaa-nws-aorc-v1-1-1km`) | hours of the run |
 | **13** | Hawaii | NAM Nest Hawaii | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
 | **14** | Puerto Rico | NAM Nest Puerto Rico | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
 | **15** | Alaska | NAM Nest Alaska | `NAMNestDownloader` | AWS S3 (`noaa-nam-pds`) | 1-60 |
@@ -171,11 +173,11 @@ A product name is a data source, followed by a variant where the source has seve
 
 The data source names are those of the downloaders above without their run mode (`AnA`, `ExtAnA`; the `AnAFlag` and the product select it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders; the extraction works with these products throughout, and numbers are only read from configurations.
 
-Retrospective and reanalysis products (NLDAS-2, NWM) are fetched for the hours of the run: from `RefcstBDateProc` to the end of its `ForecastInputHorizons`.
+Retrospective and reanalysis products (AORC, NLDAS-2, NWM) are fetched for the hours of the run: from `RefcstBDateProc` to the end of its `ForecastInputHorizons`.
 
-- **NWM**: without its input directory the engine opens the AWS zarr stores itself (`s3fs` with `xarray.open_mfdataset`), per domain. With the directory it reads hourly files from it, which the downloader provides: NWM's retrospective NetCDF files as published.
+- **AORC and NWM**: without its input directory the engine opens the AWS zarr stores itself (`s3fs` with `xarray.open_mfdataset`), one per year for AORC (`noaa-nws-aorc-v1-1-1km/<year>.zarr`) and per domain for NWM. With the directory it reads hourly files from it, which these downloaders provide: NWM's retrospective NetCDF files as published, and AORC converted from the zarr stores (AORC is published only as zarr). Alaska AORC (21) has no published source.
 - **NLDAS-2** needs an Earthdata Login (`~/.netrc` or `EARTHDATA_TOKEN`); without one, `probe_sources.py` and the live tests skip it. GES DISC now serves only version 2.0 NetCDF files; the engine here still reads the retired version 002 GRIB files. The engine change to read the NetCDF files (`InputForcingTypes: ["NETCDF"]`) is on the `engine-fixes-on-ensemble` branch, based on `ensemble_mvp_fy2026_work`.
-- **No downloader**: `AORC` (the engine reads it from AWS itself), `ERA5` (Copernicus Climate Data Store, needs an account), `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user).
+- **No downloader**: `ERA5` (Copernicus Climate Data Store, needs an account), `MRMSLiquidWaterFraction` (not published by MRMS) and `CustomHourly` (supplied by the user).
 
 `convert_config_names.py` converts an existing configuration: it adds `Region` and replaces the numbers that have a name, changing only those lines. The region is taken from the products the configuration selects (and from `NWM_Geogrid` for NWM input, an existing `Region`, or `--region`); a configuration of global products only, such as GFS, needs `--region`. If these disagree, or anything else is inconsistent, it lists every problem, writes nothing and exits with status 1.
 
