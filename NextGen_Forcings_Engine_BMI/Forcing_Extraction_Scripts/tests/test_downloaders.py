@@ -748,6 +748,25 @@ def test_product_without_a_region_is_fetched_for_the_configured_region(supp, dow
     assert f"SuppPcp {supp} is not tied to a region and the configuration has no Region" in caplog.text
 
 
+@pytest.mark.parametrize("geogrid,region,expected", [
+    # geogrid                     region     expected
+    ("domain/geo_em_HI.nc",       None,      Region.HAWAII),
+    ("domain/geo_em_CONUS.nc",    "CONUS",   Region.CONUS),
+    (None,                        "Alaska",  Region.ALASKA),
+])
+def test_nwm_region_follows_its_geogrid(geogrid, region, expected):
+    cfg = config(ana_flag=0, input_forcings=["NWMV3Retrospective"], input_force_dirs=["/n"], nwm_geogrid=geogrid,
+                 region=region)
+    (job,) = fe.build_jobs(cfg)
+    assert (job.downloader, job.region) == (src.NWMV3RetrospectiveDownloader, expected)
+
+
+def test_nwm_geogrid_must_agree_with_region():
+    with pytest.raises(ValueError, match="NWM_Geogrid 'geo_em_AK.nc' is for Alaska, not the configured Region CONUS"):
+        fe.build_jobs(config(ana_flag=0, input_forcings=["NWMV3Retrospective"], input_force_dirs=["/n"],
+                             nwm_geogrid="geo_em_AK.nc", region="CONUS"))
+
+
 @pytest.mark.parametrize("key,value,downloader,region", [
     # key              value                     downloader               region
     ("InputForcings",  "GFS/0p25",               src.GFSDownloader,       None),

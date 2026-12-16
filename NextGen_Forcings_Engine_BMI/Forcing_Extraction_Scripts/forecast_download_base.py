@@ -259,7 +259,8 @@ def content_signature_problem(name: str, head: bytes, require_edition2: bool = F
 
     ``.gz`` files must be gzip whose decompressed start is checked in turn; ``.grib2``, ``.grb2``
     and ``.bin`` files must contain a GRIB marker (operational bulletins carry a WMO header before
-    it). Returns '' if consistent, else a description of what was found.
+    it); NetCDF files (``.nc``, ``.nc4``, NWM ``.LDASIN_DOMAIN1``) must start with a NetCDF classic or
+    HDF5 signature. Returns '' if consistent, else a description of what was found.
     """
     lower = name.rsplit("/", 1)[-1].split("?", 1)[0].lower()
     if lower.endswith(".gz"):
@@ -270,6 +271,9 @@ def content_signature_problem(name: str, head: bytes, require_edition2: bool = F
         except zlib.error as exc:
             return f"gzip data is undecodable: {exc}"
         lower = lower[:-3]
+    if lower.endswith((".nc", ".nc4", ".ldasin_domain1")):
+        if not head.startswith((b"CDF\x01", b"CDF\x02", b"CDF\x05", b"\x89HDF\r\n\x1a\n")):
+            return f"not NetCDF (starts {head[:8]!r})"
     if lower.endswith((".grib2", ".grb2", ".bin")):
         offset = head.find(b"GRIB")
         if offset < 0:
@@ -991,6 +995,42 @@ class ForecastDownloader(ABC):
         level = logging.WARNING if (self.last_hour and self.subhourly_avg) else logging.ERROR
         LOG.log(level, "Not available after %d attempt(s): %s (%s)", attempts, url, last_error)
         return None
+
+
+class RunWindowDownloader(ForecastDownloader, ABC):
+    """
+    An analysis, reanalysis or retrospective product, fetched for the hours of a run.
+
+    The window's one cycle is the run's first hour; the run ends ``max_forecast_hour`` (its horizon)
+    hours later, or ``default_hours`` - 1 without one. Files are stored flat in ``out_dir``.
+    """
+
+    default_lookback = 1
+    default_cleanback = 0
+    default_lagback = 0
+    #: Hours fetched when no ``max_forecast_hour`` bounds the run.
+    default_hours: typing.ClassVar[int] = 24
+
+    def run_last_hour(self) -> int:
+        """Hours from the run's first hour to its last."""
+        return self.max_forecast_hour if self.max_forecast_hour is not None else self.default_hours - 1
+
+    def build_output_dir(self, d_start: datetime, ens_number: str) -> str:
+        return str(self.out_dir)
+
+
+class HourlyFileDownloader(RunWindowDownloader, ABC):
+    """A record of hourly files: the targets are the run's hours, one file each."""
+
+    def get_download_targets(self, d_start: datetime) -> list[typing.Any]:
+        return list(range(0, self.run_last_hour() + 1))
+
+    def build_file_url_and_name(self, d_start: datetime, target: typing.Any, ens_number: str) -> tuple[str, str]:
+        return self.hour_file(d_start + timedelta(hours=target))
+
+    @abstractmethod
+    def hour_file(self, time: datetime) -> tuple[str, str]:
+        """(URL, local file name) of the file for ``time``."""
 
 
 @dataclass(frozen=True)

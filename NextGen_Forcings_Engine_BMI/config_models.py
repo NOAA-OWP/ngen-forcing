@@ -83,6 +83,8 @@ class ForcingExtractionConfig:
     check_file_availability: int = 0
     #: Region of interest, or None if the configuration names none.
     region: typing.Optional[Region] = None
+    #: NWM_Geogrid, whose domain is the region of NWM input.
+    nwm_geogrid: typing.Optional[str] = None
 
     def __post_init__(self) -> None:
         if self.region is not None:
@@ -123,4 +125,5 @@ class ForcingExtractionConfig:
             download_attempt_interval=int(data.get("download_attempt_interval", 10)),
             check_file_availability=int(data.get("check_file_availability", 0)),
             region=region,
+            nwm_geogrid=data.get("NWM_Geogrid"),
         )
