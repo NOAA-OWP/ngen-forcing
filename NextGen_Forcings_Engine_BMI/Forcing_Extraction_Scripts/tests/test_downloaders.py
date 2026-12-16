@@ -131,8 +131,8 @@ def test_global_sources_take_region_none(tmp_path):
 
 def test_only_global_sources_cover_a_single_region():
     single = {cls for cls in src.DOWNLOADERS if None not in cls.REGIONS and len(cls.REGIONS) == 1}
-    # AORC and NLDAS-2 are published for CONUS only.
-    assert single == {src.AORCDownloader, src.NLDAS2Downloader}
+    # Extended AnA reads Alaska HRRR this way only; AORC and NLDAS-2 are published for CONUS only.
+    assert single == {src.HRRRExtAnADownloader, src.AORCDownloader, src.NLDAS2Downloader}
 
 
 def test_cli_takes_no_region_for_a_global_source(tmp_path):
@@ -180,10 +180,6 @@ def test_shipped_config_builds_downloaders(path, tmp_path):
     fe.validate(cfg)
     if find_product("InputForcings", "AORC[Alaska]") in cfg.input_forcings:
         with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
-            fe.build_jobs(cfg)
-        return
-    if find_product("InputForcings", "HRRR/ExtAnA") in cfg.input_forcings:  # no downloader for it yet
-        with pytest.raises(ValueError, match=r"HRRR/ExtAnA\[Alaska\] \(InputForcings 22\) has no source to download it from"):
             fe.build_jobs(cfg)
         return
     for job in fe.build_jobs(cfg):
@@ -288,7 +284,7 @@ def test_mrms_radar_only_and_precip_rate_paths(tmp_path):
 @pytest.mark.parametrize("source,url,local", [
     ((src.HRRRDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsfcf00.grib2", "hrrr.{day}/conus"),
     ((src.HRRRDownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t12z.wrfsfcf00.ak.grib2", "hrrr.{day}/alaska"),
-    ((src.HRRRAnADownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t12z.wrfsfcf01.ak.grib2", "hrrr.{day}/alaska"),
+    ((src.HRRRAnADownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t06z.wrfsfcf03.ak.grib2", "hrrr.{day}/alaska"),
     ((src.HRRRSubhourlyDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf00.grib2", "hrrr.{day}/subhourly"),
     ((src.HRRRSubhourlyAnADownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf01.grib2", "hrrr.{day}/subhourly"),
     ((src.NAMNestDownloader, Region.ALASKA), "nam.{day}/nam.t12z.alaskanest.hiresf01.tm00.grib2", "nam.{day}"),
@@ -352,13 +348,6 @@ def test_hiresw_cycles_differ_by_region(tmp_path):
     (_, url, _), *_ = files(make((src.HiResWARWDownloader, Region.PUERTO_RICO), tmp_path,
                                  start=CYCLE.replace(hour=19)))
     assert url.endswith(f"hiresw.{DAY}/hiresw.t18z.arw_2p5km.f01.pr.grib2")
-
-
-@pytest.mark.parametrize("hour,count", [(12, 4), (13, 0), (15, 4)])
-def test_alaska_hrrr_ana_reads_four_hours_of_three_hourly_cycles(tmp_path, hour, count):
-    start = CYCLE.replace(hour=hour) + dt.timedelta(hours=1)
-    assert len(files(make((src.HRRRAnADownloader, Region.ALASKA), tmp_path, start=start))) == count
-    assert len(files(make((src.HRRRAnADownloader, Region.CONUS), tmp_path, start=start))) == 1
 
 
 def test_ndfd_files_match_engine_names(tmp_path):
@@ -619,7 +608,7 @@ def test_same_source_is_registered_for_several_regions():
     ("InputForcings",  "HRRR[CONUS]",                     True,  "HRRRAnADownloader"),
     ("InputForcings",  "HRRR[Alaska]",                    True,  "HRRRDownloader"),           # Alaska's AnA product is HRRR/AnA
     ("InputForcings",  "HRRR/AnA",                        True,  "HRRRAnADownloader"),
-    ("InputForcings",  "HRRR/ExtAnA",                     True,  None),
+    ("InputForcings",  "HRRR/ExtAnA",                     True,  "HRRRExtAnADownloader"),
     ("InputForcings",  "NAMNest/RadiationOnly[Hawaii]",   False, "NAMNestDownloader"),        # radiation only reads the NAM nest
     ("SuppPcp",        "NBM[Puerto Rico]",                True,  "NBMAnADownloader"),
     ("SuppPcp",        "MRMSPrecipRate/SubhourlyCycling", True,  "MRMSPrecipRateDownloader"),
@@ -866,6 +855,74 @@ def test_polite_session_spaces_requests_to_rate_limited_hosts(monkeypatch):
 def test_probe_picks_last_cycles_before_retirement(tmp_path):
     cycle = probe_sources.pick_cycle(NAM_AK, dt.datetime(2026, 11, 10, 12), 26, str(tmp_path))
     assert cycle == nam.RETIRED_AFTER
+
+
+ALASKA_ANA = dict(b_date_proc=dt.datetime(2023, 9, 27, 17), input_force_dirs=["/x"])
+
+#: find_ak_hrrr_neighbors: the 3-hourly cycle read for an hour of the day (day offset, cycle hour).
+AK_CYCLE = {0: (-1, 18), 1: (-1, 18), 2: (-1, 18), 3: (-1, 21), 4: (-1, 21), 5: (-1, 21),
+            6: (0, 0), 7: (0, 0), 8: (0, 0), 9: (0, 3), 10: (0, 3), 11: (0, 3),
+            12: (0, 6), 13: (0, 6), 14: (0, 6), 15: (0, 9), 16: (0, 9), 17: (0, 9),
+            18: (0, 12), 19: (0, 12), 20: (0, 12), 21: (0, 15), 22: (0, 15), 23: (0, 15)}
+
+
+def engine_alaska_reads(cfg):
+    """(cycle, forecast hour) pairs the engine reads for HRRR/AnA or HRRR/ExtAnA, transcribed from
+    find_ak_hrrr_neighbors (core/time_handling.py) and the AnA time stepping of model.py."""
+    begin, steps = fe.engine_ana_steps(cfg)
+    ext = cfg.input_forcings[0] == find_product("InputForcings", "HRRR/ExtAnA")
+    reads = set()
+    for k in range(1, steps + 1):
+        future_time = 3600 * k
+        time = begin + dt.timedelta(seconds=future_time - 7200) if ext else begin
+        days, hour = AK_CYCLE[time.hour]
+        cycle = dt.datetime(time.year, time.month, time.day) + dt.timedelta(days=days, hours=hour)
+        if ext:
+            current = {0: 6, 1: 7, 2: 8}[time.hour % 3]
+        else:
+            current = {0: 4, 1: 5, 2: 6}[begin.hour % 3] + future_time // 3600 - 1
+        reads |= {(cycle, current - 1), (cycle, current)}
+    return reads
+
+
+def alaska_downloads(cfg, tmp_path):
+    (job,) = fe.build_jobs(cfg)
+    job.out_dir = str(tmp_path)
+    found = set()
+    for cycle, url, _ in fe.make_downloader(cfg, job).iter_remote_files():
+        assert url.startswith(f"https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.{cycle:%Y%m%d}/alaska/hrrr.t{cycle:%H}z.")
+        found.add((cycle, int(url.split("wrfsfcf")[1][:2])))
+    return found
+
+
+@pytest.mark.parametrize("forcing", ["HRRR/AnA", "HRRR/ExtAnA"])
+@pytest.mark.parametrize("look_back", [180, 1680])
+@pytest.mark.parametrize("hour", range(0, 24, 5))
+def test_alaska_ana_downloads_what_the_engine_reads(forcing, look_back, hour, tmp_path):
+    cfg = config(input_forcings=[forcing], look_back=look_back,
+                 **{**ALASKA_ANA, "b_date_proc": dt.datetime(2023, 9, 27, hour)})
+    assert alaska_downloads(cfg, tmp_path) == engine_alaska_reads(cfg)
+
+
+@pytest.mark.parametrize("forcing,expected", [
+    # forcing       expected (cycle hour on 2023-09-27, forecast hours)
+    ("HRRR/AnA",    {9: [3, 4, 5, 6]}),
+    ("HRRR/ExtAnA", {6: [7, 8], 9: [5, 6, 7]}),
+])
+def test_alaska_ana_example(forcing, expected, tmp_path):
+    found = alaska_downloads(config(input_forcings=[forcing], look_back=180, **ALASKA_ANA), tmp_path)
+    assert found == {(dt.datetime(2023, 9, 27, h), f) for h, hours in expected.items() for f in hours}
+
+
+def test_alaska_ana_downloader_standalone(tmp_path):
+    # The window is the hours the run processes: 15Z-17Z reads the 09Z cycle, hours valid 2 hours earlier.
+    downloader = make((src.HRRRAnADownloader, Region.ALASKA), tmp_path, start=dt.datetime(2023, 9, 27, 18),
+                      lookback_hours=3)
+    assert [rel(path, tmp_path) for _, _, path in files(downloader)] == [
+        f"hrrr.20230927/alaska/hrrr.t09z.wrfsfcf{h:02d}.ak.grib2" for h in (3, 4, 5, 6)]
+    conus = make((src.HRRRAnADownloader, Region.CONUS), tmp_path, start=dt.datetime(2023, 9, 27, 18), lookback_hours=2)
+    assert [rel(path, tmp_path) for _, _, path in files(conus)] == [
+        f"hrrr.20230927/conus/hrrr.t{h}z.wrfsfcf01.grib2" for h in (16, 17)]
 
 
 # ----------------------------------------------------------------------------- products without a region
