@@ -2,6 +2,7 @@ time_step_seconds: 3600
 initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "Extended_AnA"
+Region: Hawaii
 InputForcings: [13]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NAM_Nest_Hawaii"]
 InputForcingTypes: ["GRIB2"]

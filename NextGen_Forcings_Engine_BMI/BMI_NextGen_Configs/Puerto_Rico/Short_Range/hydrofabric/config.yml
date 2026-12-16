@@ -2,6 +2,7 @@ time_step_seconds: 3600
 initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "short_range"
+Region: Puerto_Rico
 InputForcings: [17,18]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NAM_Nest_PuertoRico", "/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/WRF_ARW_Puerto_Rico"]
 InputForcingTypes: ["GRIB2", "GRIB2"]
