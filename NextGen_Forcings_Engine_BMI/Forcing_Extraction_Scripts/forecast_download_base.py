@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import email.utils
-import enum
 import hashlib
 import json
 import logging
@@ -21,6 +20,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 import urllib3
+
+from NextGen_Forcings_Engine.forcing_sources import DataSource, Region
 
 LOG = logging.getLogger(__name__)
 
@@ -42,30 +43,6 @@ SNIFF_BYTES: int = 4096
 #: NDFD ~75%, NBM ~34%, GFS/HRRR ~15%), so check_server_behavior.py reports whether servers would
 #: compress; if they start to, accepting gzip with decoding (and without MD5/resume) is worth it.
 REQUEST_HEADERS: dict[str, str] = {"Accept-Encoding": "identity"}
-
-
-class Region(enum.Enum):
-    """Geographic domain a downloader fetches a source for."""
-
-    CONUS = "CONUS"
-    ALASKA = "Alaska"
-    HAWAII = "Hawaii"
-    PUERTO_RICO = "Puerto_Rico"
-    GUAM = "Guam"
-
-    def __str__(self) -> str:
-        return self.value
-
-    @classmethod
-    def parse(cls, value: Region | str) -> Region:
-        """Return the region named by ``value``, ignoring case and spaces/underscores/hyphens."""
-        if isinstance(value, cls):
-            return value
-        key = re.sub(r"[\s_-]+", "", str(value)).lower()
-        for region in cls:
-            if key in (region.value.replace("_", "").lower(), region.name.replace("_", "").lower()):
-                return region
-        raise ValueError(f"Unknown region {value!r}; expected one of {', '.join(r.value for r in cls)}.")
 
 
 class DownloadError(RuntimeError):
@@ -314,6 +291,11 @@ class ForecastDownloader(ABC):
 
     #: Region -> settings of this source for that region; ``{None: ...}`` for a global source.
     REGIONS: typing.ClassVar[typing.Mapping[Region | None, typing.Any]] = {}
+    #: The data source this downloader fetches.
+    SOURCE: typing.ClassVar[DataSource]
+    #: The run mode a variant of a source is for, appended to its name: ``AnA`` for an Analysis and
+    #: Assimilation run; empty for forecasts.
+    MODE: typing.ClassVar[str] = ""
 
     default_lookback: int = 24
     default_cleanback: int = 240
@@ -400,9 +382,14 @@ class ForecastDownloader(ABC):
         return resolved
 
     @classmethod
+    def source_name(cls) -> str:
+        """The downloader's name: its source and mode, e.g. ``HRRR``, ``HRRRAnA``."""
+        return f"{cls.SOURCE}{cls.MODE}"
+
+    @classmethod
     def label(cls, region: Region | str | None) -> str:
         """A short name for this source in one region, e.g. ``HRRR[Alaska]``, or ``GFS`` for a global source."""
-        name = cls.__name__.removesuffix("Downloader")
+        name = cls.source_name()
         resolved = cls.resolve_region(region)
         return name if resolved is None else f"{name}[{resolved}]"
 

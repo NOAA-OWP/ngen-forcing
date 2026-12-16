@@ -7,6 +7,8 @@ import typing
 import yaml
 import datetime
 
+from NextGen_Forcings_Engine.forcing_sources import Region, config_region, resolve_numbers
+
 
 @dataclasses.dataclass
 class ConfigOptionsSubset:
@@ -72,6 +74,8 @@ class ForcingExtractionConfig:
     max_download_attempts: int = 10
     download_attempt_interval: int = 10
     check_file_availability: int = 0
+    #: Region of interest, or None if the configuration names none.
+    region: typing.Optional[Region] = None
 
     @classmethod
     def from_yaml_file(cls, path: pathlib.Path | str) -> typing.Self:
@@ -91,10 +95,12 @@ class ForcingExtractionConfig:
                 b_date = datetime.datetime.strptime(raw_bdate, "%Y%m%d%H%M")
         else:
             b_date = raw_bdate
+        # InputForcings and SuppPcp may name products; they are kept as numbers.
+        region = config_region(data)
         return cls(
             b_date_proc=b_date,
-            input_forcings=list(data.get("InputForcings", [])),
-            supp_precip_forcings=list(data.get("SuppPcp", [])),
+            input_forcings=resolve_numbers(data.get("InputForcings", []), "InputForcings", region),
+            supp_precip_forcings=resolve_numbers(data.get("SuppPcp", []), "SuppPcp", region),
             input_force_dirs=list(data.get("InputForcingDirectories", [])),
             supp_precip_dirs=data.get("SuppPcpDirectories"),
             fcst_input_horizons=list(data.get("ForecastInputHorizons", [])),
@@ -104,4 +110,5 @@ class ForcingExtractionConfig:
             max_download_attempts=int(data.get("max_download_attempts", 10)),
             download_attempt_interval=int(data.get("download_attempt_interval", 10)),
             check_file_availability=int(data.get("check_file_availability", 0)),
+            region=region,
         )

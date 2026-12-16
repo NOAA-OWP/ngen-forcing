@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import FileSpec, FixedFileDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, FileSpec, FixedFileDownloader, Region
 
 __all__ = ["StageIVDownloader"]
 
@@ -22,6 +22,8 @@ class StageIVDomain:
 
 class StageIVDownloader(FixedFileDownloader):
     """Downloader for Stage IV precipitation analyses (flat output directory)."""
+
+    SOURCE = DataSource.STAGE_IV
 
     #: Hourly analyses where the domain has them; Alaska is only analyzed 6-hourly.
     REGIONS = {

@@ -11,7 +11,7 @@ import email.utils
 import os
 from dataclasses import dataclass
 
-from Forcing_Extraction_Scripts.forecast_download_base import DownloadError, ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, DownloadError, ForecastDownloader, Region
 
 __all__ = ["NDFDDownloader"]
 
@@ -39,6 +39,7 @@ class NDFDDownloader(ForecastDownloader):
     cycle can only be populated while that issuance is close to the cycle time.
     """
 
+    SOURCE = DataSource.NDFD
     probe_age_hours = 0  # upstream holds only the latest issuance
 
     REGIONS = {

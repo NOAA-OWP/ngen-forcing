@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import os
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
 
 __all__ = ["NBMDownloader", "NBMAnADownloader"]
 
 
 class _NBMBase(ForecastDownloader):
     """File naming shared by the NBM core downloaders. ``REGIONS`` maps to the domain tag in file names."""
+
+    SOURCE = DataSource.NBM
 
     REGIONS = {Region.CONUS: "co", Region.ALASKA: "ak", Region.HAWAII: "hi", Region.PUERTO_RICO: "pr",
                Region.GUAM: "gu"}
@@ -47,6 +49,8 @@ class NBMDownloader(_NBMBase):
 
 class NBMAnADownloader(_NBMBase):
     """Downloader for the NBM core forecast hour an Analysis and Assimilation (AnA) run reads."""
+
+    MODE = "AnA"
 
     def get_download_targets(self, _):
         # NBM core has no f000; f001 is the earliest forecast hour.

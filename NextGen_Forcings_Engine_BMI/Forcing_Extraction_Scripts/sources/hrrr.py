@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
 
 __all__ = [
     "HRRRDownloader",
@@ -35,6 +35,8 @@ ALASKA = HRRRDomain("alaska", ".ak", 3, (1, 2, 3, 4))
 
 class _HRRRBase(ForecastDownloader):
     """File naming shared by the HRRR downloaders."""
+
+    SOURCE = DataSource.HRRR
 
     REGIONS = {Region.CONUS: CONUS, Region.ALASKA: ALASKA}
 
@@ -75,12 +77,16 @@ class HRRRDownloader(_HRRRBase):
 class HRRRAnADownloader(_HRRRBase):
     """Downloader for the HRRR surface forecast hours an Analysis and Assimilation (AnA) run reads."""
 
+    MODE = "AnA"
+
     def get_download_targets(self, _):
         return list(self.domain.ana_hours)
 
 
 class _HRRRSubhourlyBase(_HRRRBase):
     """HRRR 15-minute output, stored locally under ``subhourly/``."""
+
+    SOURCE = DataSource.HRRR_SUBHOURLY
 
     product = "wrfsubh"
 
@@ -97,6 +103,8 @@ class HRRRSubhourlyDownloader(_HRRRSubhourlyBase):
 
 class HRRRSubhourlyAnADownloader(_HRRRSubhourlyBase):
     """Downloader for the HRRR sub-hourly (15-minute) forecast hours an AnA run reads."""
+
+    MODE = "AnA"
 
     def get_download_targets(self, _):
         return list(self.domain.ana_hours)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
 
 __all__ = ["RAPDownloader", "RAPAnADownloader"]
 
@@ -22,6 +22,8 @@ class RAPGrid:
 
 class _RAPBase(ForecastDownloader):
     """File naming shared by the RAP downloaders."""
+
+    SOURCE = DataSource.RAP
 
     REGIONS = {
         # The 13 km CONUS grid is split in two files, both required per forecast hour (input_forcing 6).
@@ -60,6 +62,8 @@ class RAPDownloader(_RAPBase):
 
 class RAPAnADownloader(_RAPBase):
     """Downloader for the RAP forecast hour an Analysis and Assimilation (AnA) run reads."""
+
+    MODE = "AnA"
 
     def get_download_targets(self, _):
         return [1]

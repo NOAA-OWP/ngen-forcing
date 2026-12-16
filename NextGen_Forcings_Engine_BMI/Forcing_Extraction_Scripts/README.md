@@ -102,7 +102,7 @@ Registered in `FORCING_ANA_SRC`:
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
-Identifiers without an entry (for example 22, `supp30`) are skipped with a warning.
+Engine products without an entry (for example 22) are skipped with a warning. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
 
 > **`supp11` / `supp12`**: the engine reads these as one `"<Stage IV dir>,<MRMS dir>"` input, so they must be the only `SuppPcp` option. Stage IV is downloaded into the first `SuppPcpDirectories` entry and MRMS MultiSensor (Alaska or CONUS) into the second, under `MultiSensor_QPE_01H_PassN/YYYYMMDD/`.
 >
@@ -131,6 +131,25 @@ ForecastInputHorizons: [10080]      # minutes (7 days)
 SuppPcp: []
 SuppPcpDirectories: ''
 ```
+
+### Naming the region and the sources
+
+A configuration may name its region of interest, and name `InputForcings` and `SuppPcp` entries by product instead of by number. Names and numbers can be mixed, so a configuration can be converted one entry at a time:
+
+```yaml
+Region: Alaska              # CONUS, Alaska, Hawaii, Puerto_Rico or Guam
+InputForcings: [HRRR]       # = 19, HRRR Alaska
+SuppPcp: [NBM]              # = 9, NBM Alaska APCP
+```
+
+A product name is a data source, followed by a variant where the source has several products in one region (`NAMNest/RadiationOnly`, `HRRR/ExtAnA`). It selects that product for the region. Without `Region`, a product in several regions needs the region in the name: `HRRR:Alaska`, or `HRRR[Alaska]`, which YAML only accepts quoted in a list (`["HRRR[Alaska]"]`); a global source (`GFS`, `CFSv2`, `ERA5`) or one with a single product (`NDFD`) needs none. With `Region` set, a number for a product of another region (for example `SuppPcp: [8]`, NBM CONUS, with `Region: Alaska`) is an error, in both the engine and the extraction.
+
+| Key | Names (numbers) |
+|:---|:---|
+| `InputForcings` | `NLDAS2` (1), `GFS` (3), `GFS/0p25` (9), `HRRR` (5 CONUS, 19 Alaska), `HRRR/AnA` (20), `HRRR/ExtAnA` (22), `RAP` (6), `CFSv2` (7), `HiResWARW` (8 Hawaii, 18 Puerto Rico), `CustomHourly` (10, then 11), `AORC` (12 CONUS, 21 Alaska), `NAMNest` (13 Hawaii, 14 Puerto Rico, 15 Alaska), `NAMNest/RadiationOnly` (16 Hawaii, 17 Puerto Rico), `ERA5` (23), `NBM` (24), `NDFD` (25), `HRRRSubhourly` (26), `NWMV3Retrospective` (27) |
+| `SuppPcp` | `MRMSRadarOnly` (1), `MRMSMultiSensor` (2 CONUS, 5 Puerto Rico, 6 Hawaii, 10 Alaska), `HiResWARW` (3 Hawaii, 4 Puerto Rico), `MRMSLiquidWaterFraction` (7), `NBM` (8 CONUS, 9 Alaska, 15 Puerto Rico), `StageIV` (11 Alaska, 12 CONUS), `MRMSPrecipFlag` (13), `MRMSPrecipRate` (14), `MRMSPrecipRate/SubhourlyCycling` (16) |
+
+The data source names are those of the downloaders above without their run mode (`AnA`; the `AnAFlag` selects it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders.
 
 ## Preprocessing and Extraction Are Separate Steps
 

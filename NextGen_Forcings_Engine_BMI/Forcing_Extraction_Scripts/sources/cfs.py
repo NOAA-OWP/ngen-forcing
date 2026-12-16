@@ -5,13 +5,15 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader
 
 __all__ = ["CFSv2Downloader"]
 
 
 class CFSv2Downloader(ForecastDownloader):
     """Downloader for CFSv2 forecast data (6-hour interval outputs for 30 days)."""
+
+    SOURCE = DataSource.CFSV2
 
     #: A global model: no regional variants.
     REGIONS = {None: None}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import typing
 from datetime import datetime, timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import FileSpec, FixedFileDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, FileSpec, FixedFileDownloader, Region
 
 __all__ = [
     "MRMSMultiSensorDownloader",
@@ -35,6 +35,8 @@ class MRMSMultiSensorDownloader(_MRMSBase):
     layout depends on which engine reader consumes the files and is selected by ``local_layout``.
     """
 
+    SOURCE = DataSource.MRMS_MULTISENSOR
+
     #: Flat per-pass directories, read for SuppPcp 2, 5, 6 and 10.
     LAYOUT_FLAT: typing.ClassVar[str] = "MultiSensor_QPE_01H_{pass_}_00.00"
     #: Per-pass, per-date directories, read under MRMS_Hourly for SuppPcp 16 bias correction.
@@ -59,6 +61,8 @@ class MRMSMultiSensorDownloader(_MRMSBase):
 class MRMSRadarOnlyDownloader(_MRMSBase):
     """Downloader for hourly MRMS RadarOnly QPE."""
 
+    SOURCE = DataSource.MRMS_RADAR_ONLY
+
     def get_file_specs(self, d_start):
         date = d_start.strftime("%Y%m%d")
         product = "RadarOnly_QPE_01H_00.00"
@@ -69,6 +73,8 @@ class MRMSRadarOnlyDownloader(_MRMSBase):
 
 class MRMSPrecipRateDownloader(_MRMSBase):
     """Downloader for MRMS sub-hourly (2-minute) precipitation rate."""
+
+    SOURCE = DataSource.MRMS_PRECIP_RATE
 
     def get_file_specs(self, d_start):
         date = d_start.strftime("%Y%m%d")
