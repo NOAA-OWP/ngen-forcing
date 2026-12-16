@@ -159,7 +159,7 @@ class InputForcings:
     def product_name(self):
         """Map the forcing key value to the product name."""
         return {
-            1: "NLDAS2_GRIB1",
+            1: "NLDAS2",
             2: "NARR_GRIB1",
             3: "GFS_Production_GRIB2",
             4: "NAM_Conus_Nest_GRIB2",
@@ -281,7 +281,7 @@ class InputForcings:
         if self._grib_vars is None:
             # First call to getter, initialize
             self._grib_vars = {
-                1: ["TMP", "SPFH", "UGRD", "VGRD", "PRATE", "DSWRF", "DLWRF", "PRES"],
+                1: ["TMP", "SPFH", "UGRD", "VGRD", "APCP", "DSWRF", "DLWRF", "PRES"],
                 2: None,
                 3: [
                     "TMP",
@@ -532,18 +532,23 @@ class InputForcings:
         }[self.keyValue]
 
     @property
+    def netcdf_lat_lon(self):
+        """Names of the latitude and longitude variables of NetCDF input files."""
+        return {1: ("lat", "lon")}.get(self.keyValue, ("latitude", "longitude"))
+
+    @property
     def netcdf_var_names(self):
         """Map the forcing key value to the required NetCDF variable names."""
         return {
             1: [
-                "TMP_2maboveground",
-                "SPFH_2maboveground",
-                "UGRD_10maboveground",
-                "VGRD_10maboveground",
-                "APCP_surface",
-                "DSWRF_surface",
-                "DLWRF_surface",
-                "PRES_surface",
+                "Tair",
+                "Qair",
+                "Wind_E",
+                "Wind_N",
+                "Rainf",
+                "SWdown",
+                "LWdown",
+                "PSurf",
             ],
             2: None,
             3: [
@@ -957,7 +962,7 @@ class InputForcings:
     def regrid_map(self):
         """Map the forcing key value to the regridding function."""
         return {
-            1: regrid.regrid_conus_rap,
+            1: regrid.regrid_custom_hourly_netcdf,
             3: regrid.regrid_gfs,
             5: regrid.regrid_conus_hrrr,
             6: regrid.regrid_conus_rap,

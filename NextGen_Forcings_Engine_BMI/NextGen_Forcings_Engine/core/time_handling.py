@@ -155,14 +155,14 @@ def find_nldas_neighbors(input_forcings, config_options, d_current, mpi_config):
         input_forcings.inDir
         + "/NLDAS_FORA0125_H.A"
         + input_forcings.fcst_date1.strftime("%Y%m%d.%H%M")
-        + ".002"
+        + ".020"
         + input_forcings.file_ext
     )
     tmp_file2 = (
         input_forcings.inDir
         + "/NLDAS_FORA0125_H.A"
         + input_forcings.fcst_date1.strftime("%Y%m%d.%H%M")
-        + ".002"
+        + ".020"
         + input_forcings.file_ext
     )
 
@@ -1223,7 +1223,8 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
                     15,
                 )
 
-            shift = current_hrrr_cycle.hour % 3
+            # Hours past the 3-hourly cycle, from the time before it was mapped to the cycle.
+            shift = config_options.b_date_proc.hour % 3
             if shift == 0:
                 current_hrrr_hour = int(4 + (config_options.future_time / 3600) - 1)
             elif shift == 1:
@@ -1239,6 +1240,8 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
                     np.array([config_options.future_time - 7200], dtype=float), "s"
                 )[0]
             )
+            # Hours past the 3-hourly cycle, from the time before it is mapped to the cycle.
+            valid_hour = current_hrrr_cycle.hour
             if current_hrrr_cycle.hour in [0, 1, 2]:
                 prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
                 current_hrrr_cycle = datetime.datetime(
@@ -1292,11 +1295,11 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
                     15,
                 )
 
-            if current_hrrr_cycle.hour in [0, 3, 6, 9, 12, 15, 18, 21]:
+            if valid_hour in [0, 3, 6, 9, 12, 15, 18, 21]:
                 current_hrrr_hour = int(6)
-            elif current_hrrr_cycle.hour in [1, 4, 7, 10, 13, 16, 19, 22]:
+            elif valid_hour in [1, 4, 7, 10, 13, 16, 19, 22]:
                 current_hrrr_hour = int(7)
-            elif current_hrrr_cycle.hour in [2, 5, 8, 11, 14, 17, 20, 23]:
+            elif valid_hour in [2, 5, 8, 11, 14, 17, 20, 23]:
                 current_hrrr_hour = int(8)
 
         # if shift == 0:
