@@ -102,11 +102,6 @@ def configure_logging(level: int = logging.INFO) -> None:
     )
 
 
-def parse_forcing_id(value: str) -> int | str:
-    """Parse a forcing identifier: plain digits become an int, anything else (e.g. ``supp12``) stays a str."""
-    return int(value) if value.isdigit() else value
-
-
 _PLAIN_MD5_ETAG = re.compile(r'^"?([0-9a-f]{32})"?$')
 
 
@@ -344,12 +339,10 @@ class ForecastDownloader(ABC):
         cleanback_hours: int = 0,
         lagback_hours: int = 0,
         ens_number: int | str | None = None,
-        input_forcing: int | str | None = None,
         max_download_attempts: int = DEFAULT_MAX_ATTEMPTS,
         download_attempt_interval: int = DEFAULT_ATTEMPT_INTERVAL,
         check_file_availability: int = 0,
         subhourly_avg: bool = False,
-        gfs_extended: bool = False,
         max_forecast_hour: int | None = None,
         revalidate: bool = False,
         *,
@@ -369,13 +362,10 @@ class ForecastDownloader(ABC):
         self.cleanback_hours: int = cleanback_hours
         self.lagback_hours: int = lagback_hours
         self.ens_number: str = str(ens_number).zfill(2) if ens_number not in (None, "") else "00"
-        self.input_forcing: int | str | None = input_forcing
         self.max_download_attempts: int = max(1, int(max_download_attempts))
         self.download_attempt_interval: int = download_attempt_interval
         self.check_file_availability: int = check_file_availability
         self.subhourly_avg: bool = subhourly_avg
-        # Retained for interface compatibility; forecast length is controlled by max_forecast_hour.
-        self.gfs_extended: bool = gfs_extended
         self.max_forecast_hour: int | None = max_forecast_hour
         #: Revalidate existing files of immutable products too (normally skipped without a request).
         self.revalidate: bool = revalidate
@@ -423,10 +413,6 @@ class ForecastDownloader(ABC):
         """Standalone defaults (lookback, cleanback, lagback) in hours for ``region``."""
         return cls.default_lookback, cls.default_cleanback, cls.default_lagback
 
-    def effective_lagback(self) -> int:
-        """Return the lag-back (in hours) that ends the processing window; subclasses may override."""
-        return self.lagback_hours
-
     @classmethod
     def from_cli_args(
         cls,
@@ -446,8 +432,6 @@ class ForecastDownloader(ABC):
         parser.add_argument("--cleanBackHours", type=int, default=None, help="Default depends on source and region.")
         parser.add_argument("--lagBackHours", type=int, default=None, help="Default depends on source and region.")
         parser.add_argument("--ensNumber", type=int, default=None)
-        parser.add_argument("--inputforcing", type=parse_forcing_id, default=None,
-                            help="Forcing identifier (e.g. 6 or supp12); informational only.")
         parser.add_argument("--maxForecastHour", type=int, default=None,
                             help="Download only forecast hours needed to reach this horizon.")
         parser.add_argument("--max_download_attempts", type=int, default=DEFAULT_MAX_ATTEMPTS,
@@ -456,7 +440,6 @@ class ForecastDownloader(ABC):
                             help="Wait time (s) between retries.")
         parser.add_argument("--check_file_availability", type=int, default=0, help="Check upstream availability only.")
         parser.add_argument("--subhourly_avg", action="store_true", default=False, help="Flag sub-hourly averaging.")
-        parser.add_argument("--gfs_extended", action="store_true", default=False, help="Unused; retained for compatibility.")
         parser.add_argument("--revalidate", action="store_true", default=False,
                             help="Check existing files against upstream with conditional requests.")
         args = parser.parse_args(argv)
@@ -473,12 +456,10 @@ class ForecastDownloader(ABC):
             cleanback_hours=args.cleanBackHours,
             lagback_hours=args.lagBackHours,
             ens_number=args.ensNumber,
-            input_forcing=args.inputforcing,
             max_download_attempts=args.max_download_attempts,
             download_attempt_interval=args.download_attempt_interval,
             check_file_availability=args.check_file_availability,
             subhourly_avg=args.subhourly_avg,
-            gfs_extended=args.gfs_extended,
             max_forecast_hour=args.maxForecastHour,
             revalidate=args.revalidate,
             region=args.region,
@@ -540,19 +521,11 @@ class ForecastDownloader(ABC):
         """If True, recursively delete directories and prune parent paths."""
         return False
 
-    def pre_download_hook(self, d_start: datetime) -> None:
-        """Hook called before downloading begins for a specific cycle."""
-        pass
-
-    def post_download_hook(self, d_start: datetime) -> None:
-        """Hook called after downloading completes for a specific cycle."""
-        pass
-
     # ------------------------------------------------------------------ window helpers
 
     def _window(self) -> typing.Iterator[tuple[int, datetime]]:
         """Yield (hour offset, cycle time) pairs for the processing window, oldest first."""
-        for hour in range(self.lookback_hours, self.effective_lagback(), -1):
+        for hour in range(self.lookback_hours, self.lagback_hours, -1):
             yield hour, self.start_time - timedelta(hours=hour)
 
     def _protected_cycles(self) -> typing.Iterator[datetime]:
@@ -583,7 +556,7 @@ class ForecastDownloader(ABC):
 
     def _cycles(self) -> typing.Iterator[tuple[datetime, list[tuple[str, str]]]]:
         """Yield (cycle time, files) for each cycle in the window that has files; sets ``last_hour``."""
-        final_hour: int = self.effective_lagback() + 1
+        final_hour: int = self.lagback_hours + 1
         for hour, d_start in self._window():
             self.last_hour = hour == final_hour
             if not self.should_process_hour(d_start):
@@ -618,7 +591,7 @@ class ForecastDownloader(ABC):
 
     def _warn_nothing_processed(self) -> None:
         first = self.start_time - timedelta(hours=self.lookback_hours)
-        last = self.start_time - timedelta(hours=self.effective_lagback() + 1)
+        last = self.start_time - timedelta(hours=self.lagback_hours + 1)
         LOG.warning(
             "%s: no cycle between %s and %s matches this product's cycle schedule; nothing was downloaded.",
             self.label(self.region), first, last,
@@ -671,7 +644,7 @@ class ForecastDownloader(ABC):
         """Download forecast files across desired time horizons and targets."""
         LOG.info(
             "%s: downloading. lookback: %s lagback: %s",
-            self.label(self.region), self.lookback_hours, self.effective_lagback(),
+            self.label(self.region), self.lookback_hours, self.lagback_hours,
         )
         processed = 0
         for d_start, files in self._cycles():
@@ -679,11 +652,9 @@ class ForecastDownloader(ABC):
             problem = self.retirement_problem(d_start)
             if problem:
                 raise DownloadError(problem)
-            self.pre_download_hook(d_start)
             for url, out_path in files:
                 if self._needs_download(out_path, url):
                     self._download_file(url, out_path)
-            self.post_download_hook(d_start)
 
         if processed == 0:
             self._warn_nothing_processed()
@@ -956,7 +927,7 @@ class ForecastDownloader(ABC):
         """
         LOG.info(
             "%s: checking data availability. lookback: %s lagback: %s",
-            self.label(self.region), self.lookback_hours, self.effective_lagback(),
+            self.label(self.region), self.lookback_hours, self.lagback_hours,
         )
         counts: Counter[str] = Counter()
         for d_start, files in self._cycles():
@@ -1050,24 +1021,8 @@ class FixedFileDownloader(ForecastDownloader, ABC):
         return str(self.out_dir)
 
     @abstractmethod
-    def get_file_specs(self, d_start: datetime) -> list[FileSpec | tuple[str, str]]:
-        """
-        Return the files for one hour.
-
-        Either FileSpec entries, or (subdir, filename) tuples where the same subdir is used remotely
-        and under ``out_dir``.
-        """
-        pass
-
-    def _specs(self, d_start: datetime) -> list[FileSpec]:
-        specs: list[FileSpec] = []
-        for spec in self.get_file_specs(d_start):
-            if isinstance(spec, FileSpec):
-                specs.append(spec)
-            else:
-                subdir, filename = spec
-                specs.append(FileSpec(subdir, filename, subdir))
-        return specs
+    def get_file_specs(self, d_start: datetime) -> list[FileSpec]:
+        """Return the files for one hour."""
 
     def _remote_url(self, spec: FileSpec) -> str:
         parts = [self.base_url.rstrip("/"), spec.remote_dir.strip("/"), spec.filename]
@@ -1077,7 +1032,7 @@ class FixedFileDownloader(ForecastDownloader, ABC):
         return os.path.join(str(self.out_dir), spec.local_dir, spec.filename)
 
     def _cycle_files(self, d_start: datetime) -> list[tuple[str, str]]:
-        return [(self._remote_url(spec), self._local_path(spec)) for spec in self._specs(d_start)]
+        return [(self._remote_url(spec), self._local_path(spec)) for spec in self.get_file_specs(d_start)]
 
     def _cleanup_old_data(self) -> None:
         """Remove files of hours older than the window; files the window needs are never removed."""

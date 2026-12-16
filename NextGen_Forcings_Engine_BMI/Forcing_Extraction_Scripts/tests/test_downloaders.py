@@ -465,7 +465,7 @@ def test_no_matching_cycle_warns(server, tmp_path, caplog):
 def test_cli_main_exit_status(server, tmp_path, monkeypatch):
     cls = src.HRRRAnADownloader
     argv = ["prog", str(tmp_path), START_ARG, "--region", "CONUS", "--lookBackHours", "1", "--lagBackHours", "0",
-            "--max_download_attempts", "1", "--inputforcing", "supp12"]
+            "--max_download_attempts", "1"]
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit) as exc:
         cls.cli_main()

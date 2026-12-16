@@ -204,12 +204,10 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         cleanback_hours=0,
         lagback_hours=0,
         ens_number=int(ens_number) if ens_number not in ("", None) else None,
-        input_forcing=job.forcing,
         max_download_attempts=cfg.max_download_attempts,
         download_attempt_interval=cfg.download_attempt_interval,
         check_file_availability=cfg.check_file_availability,
         subhourly_avg=subhourly_avg,
-        gfs_extended=(3 in cfg.input_forcings and len(cfg.input_forcings) == 1),
         max_forecast_hour=max_forecast_hour,
         **options,
     )
