@@ -16,66 +16,94 @@ from Forcing_Extraction_Scripts.forecast_download_base import (
     configure_logging,
 )
 from Forcing_Extraction_Scripts import sources
+from NextGen_Forcings_Engine.forcing_sources import (
+    DataSource,
+    ForcingKey,
+    ForcingProduct,
+    Variant,
+    find_product,
+)
 
 LOG = logging.getLogger(__name__)
 
-#: Forecast-mode (AnAFlag 0) sources, keyed by InputForcings value or "supp<SuppPcp>".
-#: Each value is the downloader class and the region it is run for (None for a global source).
-FORCING_SRC: dict[int | str, sources.Source] = {
-    3: (sources.GFSDownloader, None),
-    5: (sources.HRRRDownloader, Region.CONUS),
-    6: (sources.RAPDownloader, Region.CONUS),
-    7: (sources.CFSv2Downloader, None),
-    8: (sources.HiResWARWDownloader, Region.HAWAII),
-    13: (sources.NAMNestDownloader, Region.HAWAII),
-    14: (sources.NAMNestDownloader, Region.PUERTO_RICO),
-    15: (sources.NAMNestDownloader, Region.ALASKA),
-    16: (sources.NAMNestDownloader, Region.HAWAII),
-    17: (sources.NAMNestDownloader, Region.PUERTO_RICO),
-    18: (sources.HiResWARWDownloader, Region.PUERTO_RICO),
-    19: (sources.HRRRDownloader, Region.ALASKA),
-    24: (sources.NBMDownloader, Region.CONUS),
-    25: (sources.NDFDDownloader, Region.CONUS),
-    26: (sources.HRRRSubhourlyDownloader, Region.CONUS),
-    "supp8": (sources.NBMDownloader, Region.CONUS),
-    "supp9": (sources.NBMDownloader, Region.ALASKA),
-    "supp11": (sources.StageIVDownloader, Region.ALASKA),
-    "supp12": (sources.StageIVDownloader, Region.CONUS),
-    "supp15": (sources.NBMDownloader, Region.PUERTO_RICO),
+Downloader = type[ForecastDownloader]
+
+
+def _input(name: str, region: Region | None = None) -> ForcingProduct:
+    return find_product(ForcingKey.INPUT_FORCINGS, name, region)
+
+
+def _supp(name: str, region: Region | None = None) -> ForcingProduct:
+    return find_product(ForcingKey.SUPP_PCP, name, region)
+
+
+CONUS, ALASKA, HAWAII, PUERTO_RICO = Region.CONUS, Region.ALASKA, Region.HAWAII, Region.PUERTO_RICO
+
+#: Products downloaded in forecast runs (AnAFlag 0), each by its downloader (sources.downloader_for),
+#: for the product's region.
+FORECAST_PRODUCTS: tuple[ForcingProduct, ...] = (
+    _input("GFS"),
+    _input("HRRR", CONUS),
+    _input("RAP", CONUS),
+    _input("CFSv2"),
+    _input("HiResWARW", HAWAII),
+    _input("NAMNest", HAWAII),
+    _input("NAMNest", PUERTO_RICO),
+    _input("NAMNest", ALASKA),
+    _input("NAMNest/RadiationOnly", HAWAII),
+    _input("NAMNest/RadiationOnly", PUERTO_RICO),
+    _input("HiResWARW", PUERTO_RICO),
+    _input("HRRR", ALASKA),
+    _input("NBM", CONUS),
+    _input("NDFD", CONUS),
+    _input("HRRRSubhourly", CONUS),
+    _supp("NBM", CONUS),
+    _supp("NBM", ALASKA),
+    _supp("StageIV", ALASKA),
+    _supp("StageIV", CONUS),
+    _supp("NBM", PUERTO_RICO),
+)
+
+#: Products downloaded in Analysis and Assimilation runs (AnAFlag 1).
+ANA_PRODUCTS: tuple[ForcingProduct, ...] = (
+    _input("HRRR", CONUS),
+    _input("RAP", CONUS),
+    _input("NAMNest", HAWAII),
+    _input("NAMNest", PUERTO_RICO),
+    _input("HRRR", ALASKA),
+    _input("HRRR/AnA", ALASKA),
+    _input("NBM", CONUS),
+    _input("HRRRSubhourly", CONUS),
+    _supp("MRMSRadarOnly", CONUS),
+    _supp("MRMSMultiSensor", CONUS),
+    _supp("MRMSMultiSensor", PUERTO_RICO),
+    _supp("MRMSMultiSensor", HAWAII),
+    _supp("NBM", CONUS),
+    _supp("NBM", ALASKA),
+    _supp("MRMSMultiSensor", ALASKA),
+    _supp("StageIV", ALASKA),
+    _supp("StageIV", CONUS),
+    _supp("NBM", PUERTO_RICO),
+    _supp("MRMSPrecipRate/SubhourlyCycling", CONUS),
+)
+
+#: Products read as one comma-joined "<first dir>,<second dir>" SuppPcp input, with the downloader
+#: and local layout of the second directory: Stage IV with MRMS MultiSensor.
+SECOND_DIR_SRC: dict[ForcingProduct, tuple[Downloader, str]] = {
+    _supp("StageIV", ALASKA): (sources.MRMSMultiSensorDownloader, sources.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND),
+    _supp("StageIV", CONUS): (sources.MRMSMultiSensorDownloader, sources.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND),
 }
 
-#: Analysis and Assimilation (AnAFlag 1) sources.
-FORCING_ANA_SRC: dict[int | str, sources.Source] = {
-    5: (sources.HRRRAnADownloader, Region.CONUS),
-    6: (sources.RAPAnADownloader, Region.CONUS),
-    13: (sources.NAMNestAnADownloader, Region.HAWAII),
-    14: (sources.NAMNestAnADownloader, Region.PUERTO_RICO),
-    19: (sources.HRRRDownloader, Region.ALASKA),
-    20: (sources.HRRRAnADownloader, Region.ALASKA),
-    26: (sources.HRRRSubhourlyAnADownloader, Region.CONUS),
-    "supp1": (sources.MRMSRadarOnlyDownloader, Region.CONUS),
-    "supp2": (sources.MRMSMultiSensorDownloader, Region.CONUS),
-    "supp5": (sources.MRMSMultiSensorDownloader, Region.PUERTO_RICO),
-    "supp6": (sources.MRMSMultiSensorDownloader, Region.HAWAII),
-    "supp10": (sources.MRMSMultiSensorDownloader, Region.ALASKA),
-    "supp11": (sources.StageIVDownloader, Region.ALASKA),
-    "supp12": (sources.StageIVDownloader, Region.CONUS),
-    "supp15": (sources.NBMAnADownloader, Region.PUERTO_RICO),
-    "supp16": (sources.MRMSPrecipRateDownloader, Region.CONUS),
-}
+#: Hourly MRMS MultiSensor QPE, which sub-hourly MRMS cycling also needs for bias correction.
+HOURLY_MRMS = _supp("MRMSMultiSensor", CONUS)
 
-#: MRMS MultiSensor source for the second (MRMS) directory of the Stage IV/MRMS SuppPcp options.
-STAGE4_MRMS_SRC: dict[str, sources.Source] = {
-    "supp11": (sources.MRMSMultiSensorDownloader, Region.ALASKA),
-    "supp12": (sources.MRMSMultiSensorDownloader, Region.CONUS),
-}
 
 @dataclass
 class ExtractionJob:
     """One downloader invocation."""
 
-    forcing: int | str
-    downloader: type[ForecastDownloader]
+    product: ForcingProduct
+    downloader: Downloader
     region: Region | None
     out_dir: str
     horizon_minutes: int | None = None
@@ -96,56 +124,59 @@ def _supp_dirs(cfg: ForcingExtractionConfig) -> list[str]:
 
 def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
     """Translate a configuration into the list of downloader invocations it needs."""
-    src = FORCING_SRC if cfg.ana_flag == 0 else FORCING_ANA_SRC
-    mode = "forecast" if cfg.ana_flag == 0 else "AnA"
+    ana = cfg.ana_flag == 1
+    products = ANA_PRODUCTS if ana else FORECAST_PRODUCTS
+    mode = "AnA" if ana else "forecast"
     horizons = list(cfg.fcst_input_horizons)
     jobs: list[ExtractionJob] = []
 
-    def add(forcing: int | str, out_dir: str, horizon: int | None, source: sources.Source | None = None,
+    def add(product: ForcingProduct, out_dir: str, horizon: int | None, downloader: Downloader | None = None,
             local_layout: str | None = None) -> None:
-        source = source or src.get(forcing)
-        if source is None:
-            LOG.warning("No downloader is registered for forcing %r in %s mode; skipping it.", forcing, mode)
+        if downloader is None and product in products:
+            downloader = sources.downloader_for(product, ana)
+        if downloader is None:
+            LOG.warning("No downloader is registered for %s (%s %s) in %s mode; skipping it.",
+                        product, product.key, product.number, mode)
             return
-        downloader, region = source
-        jobs.append(ExtractionJob(forcing, downloader, region, out_dir, horizon, local_layout))
+        region = product.region
+        jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout))
 
     if len(cfg.input_force_dirs) < len(cfg.input_forcings):
         raise ValueError("InputForcingDirectories must have one entry per InputForcings value.")
-    for i, forcing in enumerate(cfg.input_forcings):
-        add(forcing, cfg.input_force_dirs[i], horizons[i] if i < len(horizons) else None)
+    for i, product in enumerate(cfg.input_forcings):
+        add(product, cfg.input_force_dirs[i], horizons[i] if i < len(horizons) else None)
 
-    supp = [f"supp{val}" for val in cfg.supp_precip_forcings]
+    supp = list(cfg.supp_precip_forcings)
     if not supp:
         return jobs
     supp_dirs = _supp_dirs(cfg)
     supp_horizon = horizons[0] if horizons else None
 
-    stage4 = [s for s in supp if s in STAGE4_MRMS_SRC]
-    if stage4:
-        # The engine reads these as one comma-joined "<Stage IV dir>,<MRMS dir>" input (config.py),
+    joined = [p for p in supp if p in SECOND_DIR_SRC]
+    if joined:
+        # The engine reads these as one comma-joined "<first dir>,<second dir>" input (config.py),
         # so they are only supported as the sole SuppPcp option.
+        (product,) = joined
         if len(supp) != 1 or not supp_dirs:
-            raise ValueError("SuppPcp 11 or 12 must be the only SuppPcp option and needs a Stage IV directory.")
-        label = stage4[0]
-        add(label, supp_dirs[0], supp_horizon)
+            raise ValueError(f"SuppPcp {product.name} must be the only SuppPcp option and needs a directory.")
+        add(product, supp_dirs[0], supp_horizon)
         if len(supp_dirs) > 1:
-            add(label, supp_dirs[1], supp_horizon, source=STAGE4_MRMS_SRC[label],
-                local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND)
+            downloader, layout = SECOND_DIR_SRC[product]
+            add(product, supp_dirs[1], supp_horizon, downloader=downloader, local_layout=layout)
         else:
-            LOG.warning("%s has no second (MRMS) directory in SuppPcpDirectories; MRMS will not be downloaded.", label)
+            LOG.warning("%s has no second directory in SuppPcpDirectories; it will not be downloaded.", product)
         return jobs
 
     if len(supp_dirs) < len(supp):
         raise ValueError("SuppPcpDirectories must have one entry per SuppPcp value.")
-    for supp_id, out_dir in zip(supp, supp_dirs):
-        if supp_id == "supp16":
+    for product, out_dir in zip(supp, supp_dirs):
+        if product.variant is Variant.SUBHOURLY_CYCLING:
             # Sub-hourly MRMS cycling also needs hourly MultiSensor MRMS for bias correction.
-            add("supp16", f"{out_dir}/MRMS_SubHourly", supp_horizon)
-            add("supp2", f"{out_dir}/MRMS_Hourly", supp_horizon,
+            add(product, f"{out_dir}/MRMS_SubHourly", supp_horizon)
+            add(HOURLY_MRMS, f"{out_dir}/MRMS_Hourly", supp_horizon,
                 local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_DATED)
         else:
-            add(supp_id, out_dir, supp_horizon)
+            add(product, out_dir, supp_horizon)
     return jobs
 
 
@@ -160,7 +191,6 @@ def validate(cfg: ForcingExtractionConfig) -> None:
 def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> ForecastDownloader:
     """Instantiate the downloader for one job, with the processing window the engine run needs."""
     refcstbdate: datetime = cfg.b_date_proc
-    supp_ids = {f"supp{val}" for val in cfg.supp_precip_forcings}
     if cfg.ana_flag == 0:
         look_back_hours = 1
         start_time = refcstbdate + timedelta(hours=1)
@@ -168,7 +198,10 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         max_forecast_hour = math.ceil(job.horizon_minutes / 60) if job.horizon_minutes else None
     else:
         look_back_hours = int(cfg.look_back / 60) + 1
-        subhourly_avg = "supp16" in supp_ids and job.forcing in ("supp16", "supp2")
+        # Sub-hourly MRMS cycling averages sub-hourly rates into hours, and needs an hour more of both.
+        subhourly_avg = (any(p.variant is Variant.SUBHOURLY_CYCLING for p in cfg.supp_precip_forcings)
+                         and job.product in (*cfg.supp_precip_forcings, HOURLY_MRMS)
+                         and job.product.source in (DataSource.MRMS_PRECIP_RATE, DataSource.MRMS_MULTISENSOR))
         if subhourly_avg:
             look_back_hours += 1
         start_time = refcstbdate + timedelta(hours=1) + job.downloader.ana_window_shift
@@ -200,7 +233,7 @@ def retrieve_forcing(cfg: ForcingExtractionConfig) -> None:
     for job in build_jobs(cfg):
         downloader = make_downloader(cfg, job)
         if not downloader.run():
-            missing.append(f"{job.forcing} ({job.label})")
+            missing.append(f"{job.product} ({job.label})")
 
     if missing:
         raise DownloadError("Files are missing upstream for: " + "; ".join(missing))

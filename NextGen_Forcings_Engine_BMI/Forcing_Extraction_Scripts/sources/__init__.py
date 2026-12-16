@@ -10,7 +10,7 @@ import importlib
 import pkgutil
 
 from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
-from NextGen_Forcings_Engine.forcing_sources import split_region
+from NextGen_Forcings_Engine.forcing_sources import TABLES, ForcingProduct, Variant, split_region
 
 
 def _downloaders() -> tuple[type[ForecastDownloader], ...]:
@@ -31,6 +31,37 @@ globals().update({cls.__name__: cls for cls in DOWNLOADERS})
 
 #: Downloader name (its DataSource and MODE, e.g. ``HRRRAnA``) -> class, as used on command lines.
 SOURCES: dict[str, type[ForecastDownloader]] = {cls.source_name(): cls for cls in DOWNLOADERS}
+
+#: Variants that are run modes: a product of one is fetched by the downloader of that mode.
+RUN_MODES = (Variant.ANA, Variant.EXT_ANA)
+
+
+def downloader_for(product: ForcingProduct, ana: bool) -> type[ForecastDownloader] | None:
+    """
+    The downloader of ``product`` in a forecast run, or in an Analysis and Assimilation run if ``ana``;
+    None if no downloader fetches it.
+
+    Downloaders are named by their data source and run mode. A product of a run-mode variant has the
+    downloader of that mode (HRRR/AnA: HRRRAnA). Otherwise an AnA run uses the source's AnA downloader
+    if it has one (HRRR: HRRRAnA), unless the source has a run-mode product of its own in the
+    product's region, which that downloader is for: then the plain product (HRRR in Alaska) is read as
+    a forecast. Other variants read the files of their source (NAMNest/RadiationOnly: NAMNest).
+    """
+    if product.source is None:
+        return None
+    if product.variant in RUN_MODES:
+        name = f"{product.source}{product.variant}"
+    elif ana and f"{product.source}AnA" in SOURCES and not any(
+            p.source is product.source and p.region is product.region and p.variant in RUN_MODES
+            for p in TABLES[product.key].values()):
+        name = f"{product.source}AnA"
+    else:
+        name = str(product.source)
+    cls = SOURCES.get(name)
+    if cls is None or (product.region is not None and product.region not in cls.REGIONS):
+        return None
+    return cls
+
 
 #: A source in one region; the region is None for a source without regional variants.
 Source = tuple[type[ForecastDownloader], Region | None]
@@ -58,5 +89,6 @@ def parse_source(text: str) -> list[Source]:
     return [(cls, r) for r in cls.REGIONS]
 
 
-__all__ = ["DOWNLOADERS", "DataSource", "SOURCES", "Source", "all_sources", "parse_source", "Region",
+__all__ = ["DOWNLOADERS", "DataSource", "RUN_MODES", "SOURCES", "Source", "all_sources", "downloader_for",
+           "parse_source", "Region",
            *(cls.__name__ for cls in DOWNLOADERS)]

@@ -50,7 +50,7 @@ A failed download raises `DownloadError`; the standalone command line and `forci
 
 ## Registered Forecast Forcing Datasets (`AnAFlag: 0`)
 
-Registered in `FORCING_SRC` in `NextGen_Forcings_Engine_BMI/forcing_extraction.py`. Downloads are limited to the hours needed for `ForecastInputHorizons`.
+Listed in `FORECAST_PRODUCTS` in `NextGen_Forcings_Engine_BMI/forcing_extraction.py`; each product is fetched by the downloader named after it (`sources.downloader_for`). Downloads are limited to the hours needed for `ForecastInputHorizons`.
 
 | Forcing ID | Region | Model / Product | Downloader class | Source Endpoint | Forecast Hours Available |
 |:---:|:---|:---|:---|:---|:---:|
@@ -81,7 +81,7 @@ Registered in `FORCING_SRC` in `NextGen_Forcings_Engine_BMI/forcing_extraction.p
 
 ## Analysis & Assimilation Sources (`AnAFlag: 1`)
 
-Registered in `FORCING_ANA_SRC`:
+Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has one:
 
 | Forcing ID | Region | Product | Downloader class |
 |:---:|:---|:---|:---|
@@ -91,11 +91,14 @@ Registered in `FORCING_ANA_SRC`:
 | **14** | Puerto Rico | NAM Nest Puerto Rico f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
 | **19** | Alaska | Alaska HRRR | `HRRRDownloader` |
 | **20** | Alaska | Alaska HRRR f01-f04 | `HRRRAnADownloader` |
+| **24** | CONUS | NBM CONUS f001 | `NBMAnADownloader` |
 | **26** | CONUS | HRRR 15-minute f01 | `HRRRSubhourlyAnADownloader` |
 | **supp1** | CONUS | MRMS Radar-Only QPE | `MRMSRadarOnlyDownloader` |
 | **supp2** | CONUS | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp5** | Puerto Rico | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp6** | Hawaii | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
+| **supp8** | CONUS | NBM CONUS APCP f001 | `NBMAnADownloader` |
+| **supp9** | Alaska | NBM Alaska APCP f001 | `NBMAnADownloader` |
 | **supp10** | Alaska | MRMS MultiSensor QPE (hourly) | `MRMSMultiSensorDownloader` |
 | **supp11** | Alaska | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
 | **supp12** | CONUS | Stage IV + MRMS | `StageIVDownloader` (+ MRMS, see below) |
@@ -149,7 +152,7 @@ A product name is a data source, followed by a variant where the source has seve
 | `InputForcings` | `NLDAS2` (1), `GFS` (3), `GFS/0p25` (9), `HRRR` (5 CONUS, 19 Alaska), `HRRR/AnA` (20), `HRRR/ExtAnA` (22), `RAP` (6), `CFSv2` (7), `HiResWARW` (8 Hawaii, 18 Puerto Rico), `CustomHourly` (10, then 11), `AORC` (12 CONUS, 21 Alaska), `NAMNest` (13 Hawaii, 14 Puerto Rico, 15 Alaska), `NAMNest/RadiationOnly` (16 Hawaii, 17 Puerto Rico), `ERA5` (23), `NBM` (24), `NDFD` (25), `HRRRSubhourly` (26), `NWMV3Retrospective` (27) |
 | `SuppPcp` | `MRMSRadarOnly` (1), `MRMSMultiSensor` (2 CONUS, 5 Puerto Rico, 6 Hawaii, 10 Alaska), `HiResWARW` (3 Hawaii, 4 Puerto Rico), `MRMSLiquidWaterFraction` (7), `NBM` (8 CONUS, 9 Alaska, 15 Puerto Rico), `StageIV` (11 Alaska, 12 CONUS), `MRMSPrecipFlag` (13), `MRMSPrecipRate` (14), `MRMSPrecipRate/SubhourlyCycling` (16) |
 
-The data source names are those of the downloaders above without their run mode (`AnA`; the `AnAFlag` selects it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders.
+The data source names are those of the downloaders above without their run mode (`AnA`; the `AnAFlag` selects it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders; the extraction works with these products throughout, and numbers are only read from configurations.
 
 `convert_config_names.py` converts an existing configuration: it adds `Region` and replaces the numbers that have a name, changing only those lines. The region is taken from the products the configuration selects (and from `NWM_Geogrid` for NWM input, an existing `Region`, or `--region`); a configuration of global products only, such as GFS, needs `--region`. If these disagree, or anything else is inconsistent, it lists every problem, writes nothing and exits with status 1.
 

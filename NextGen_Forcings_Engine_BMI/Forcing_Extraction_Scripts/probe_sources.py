@@ -39,7 +39,7 @@ from Forcing_Extraction_Scripts.forecast_download_base import (
     ForecastDownloader,
     content_signature_problem,
 )
-from Forcing_Extraction_Scripts.sources import Source, all_sources, parse_source
+from Forcing_Extraction_Scripts.sources import Source, all_sources, downloader_for, parse_source
 
 #: How far back to search for a cycle the product runs at.
 SEARCH_HOURS = 48
@@ -119,14 +119,24 @@ class SourceProbe:
 
 
 def registrations() -> dict[Source, list[str]]:
-    """Map (downloader class, region) -> forcing identifiers it is registered under in forcing_extraction."""
+    """
+    Map (downloader class, region) -> the products it is registered for in forcing_extraction. A
+    regional downloader of a product not tied to one region is registered for every region it covers.
+    """
     import forcing_extraction as fe
 
     regs: dict[Source, list[str]] = {}
-    for label, table in (("forecast", fe.FORCING_SRC), ("AnA", fe.FORCING_ANA_SRC),
-                         ("Stage IV MRMS", fe.STAGE4_MRMS_SRC)):
-        for key, source in table.items():
-            regs.setdefault(source, []).append(f"{label} {key}")
+
+    def add(cls, product, label):
+        regions = [product.region] if product.region or None in cls.REGIONS else list(cls.REGIONS)
+        for region in regions:
+            regs.setdefault((cls, region), []).append(f"{label} {product.label} ({product.key} {product.number})")
+
+    for mode, ana, products in (("forecast", False, fe.FORECAST_PRODUCTS), ("AnA", True, fe.ANA_PRODUCTS)):
+        for product in products:
+            add(downloader_for(product, ana), product, mode)
+    for product, (cls, _) in fe.SECOND_DIR_SRC.items():
+        add(cls, product, "second directory of")
     return regs
 
 

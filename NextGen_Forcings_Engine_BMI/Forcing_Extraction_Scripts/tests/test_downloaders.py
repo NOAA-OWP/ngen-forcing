@@ -22,6 +22,7 @@ from Forcing_Extraction_Scripts import download, probe_sources
 from Forcing_Extraction_Scripts import sources as src
 from Forcing_Extraction_Scripts.forecast_download_base import Region
 from Forcing_Extraction_Scripts.sources import hiresw, nam
+from NextGen_Forcings_Engine.forcing_sources import find_product
 
 #: Yesterday's 12Z cycle: recent enough that a 404 is retried rather than treated as archived.
 CYCLE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).replace(
@@ -76,8 +77,7 @@ MRMS_URL = (f"https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_P
 
 # ----------------------------------------------------------------------------- registry and configs
 
-REGISTERED = sorted(set(fe.FORCING_SRC.values()) | set(fe.FORCING_ANA_SRC.values()) | set(fe.STAGE4_MRMS_SRC.values()),
-                    key=probe_sources.source_label)
+REGISTERED = sorted(probe_sources.registrations(), key=probe_sources.source_label)
 
 
 @pytest.mark.parametrize("source", src.all_sources(), ids=probe_sources.source_label)
@@ -92,6 +92,13 @@ def test_every_source_constructs_in_every_region(source, tmp_path):
 def test_registered_source_covers_its_region(source):
     cls, region = source
     assert cls in src.DOWNLOADERS and region in cls.REGIONS
+
+
+def test_registrations_name_the_products():
+    regs = probe_sources.registrations()
+    assert regs[(src.HRRRDownloader, Region.ALASKA)] == [
+        "forecast HRRR[Alaska] (InputForcings 19)", "AnA HRRR[Alaska] (InputForcings 19)"]
+    assert "second directory of StageIV[CONUS] (SuppPcp 12)" in regs[(src.MRMSMultiSensorDownloader, Region.CONUS)]
 
 
 def test_every_downloader_class_is_registered_somewhere():
@@ -588,16 +595,36 @@ def test_job_region_and_layout_reach_the_downloader(tmp_path):
 
 
 def test_same_source_is_registered_for_several_regions():
-    assert fe.FORCING_SRC[5] == (src.HRRRDownloader, Region.CONUS)
-    assert fe.FORCING_SRC[19] == (src.HRRRDownloader, Region.ALASKA)
-    assert fe.FORCING_ANA_SRC["supp6"] == (src.MRMSMultiSensorDownloader, Region.HAWAII)
+    hrrr = {find_product("InputForcings", "HRRR[CONUS]"), find_product("InputForcings", "HRRR[Alaska]")}
+    assert hrrr <= set(fe.FORECAST_PRODUCTS)
+    assert src.downloader_for(find_product("InputForcings", "HRRR[Alaska]"), False) is src.HRRRDownloader
+    mrms = {find_product("SuppPcp", "MRMSMultiSensor[CONUS]"), find_product("SuppPcp", "MRMSMultiSensor[Hawaii]")}
+    assert mrms <= set(fe.ANA_PRODUCTS)
+
+
+@pytest.mark.parametrize("key,name,ana,expected", [
+    # key              name                               ana    expected downloader
+    ("InputForcings",  "HRRR[CONUS]",                     False, "HRRRDownloader"),
+    ("InputForcings",  "HRRR[CONUS]",                     True,  "HRRRAnADownloader"),
+    ("InputForcings",  "HRRR[Alaska]",                    True,  "HRRRDownloader"),           # Alaska's AnA product is HRRR/AnA
+    ("InputForcings",  "HRRR/AnA",                        True,  "HRRRAnADownloader"),
+    ("InputForcings",  "HRRR/ExtAnA",                     True,  None),
+    ("InputForcings",  "NAMNest/RadiationOnly[Hawaii]",   False, "NAMNestDownloader"),        # radiation only reads the NAM nest
+    ("SuppPcp",        "NBM[Puerto Rico]",                True,  "NBMAnADownloader"),
+    ("SuppPcp",        "MRMSPrecipRate/SubhourlyCycling", True,  "MRMSPrecipRateDownloader"),
+    ("InputForcings",  "AORC[Alaska]",                    False, None),                       # no Alaska AORC
+    ("SuppPcp",        "MRMSLiquidWaterFraction",         True,  None),                       # no liquid water fraction source
+])
+def test_downloader_for_follows_the_names(key, name, ana, expected):
+    found = src.downloader_for(find_product(key, name), ana)
+    assert (found.__name__ if found else None) == expected
 
 
 def test_subhourly_mrms_adds_dated_hourly_mrms():
     jobs = fe.build_jobs(config(supp_precip_forcings=[16], supp_precip_dirs=["/m"]))
-    assert [(j.forcing, j.out_dir, j.local_layout) for j in jobs] == [
-        ("supp16", "/m/MRMS_SubHourly", None),
-        ("supp2", "/m/MRMS_Hourly", src.MRMSMultiSensorDownloader.LAYOUT_DATED),
+    assert [(str(j.product), j.out_dir, j.local_layout) for j in jobs] == [
+        ("MRMSPrecipRate/SubhourlyCycling[CONUS]", "/m/MRMS_SubHourly", None),
+        ("MRMSMultiSensor[CONUS]", "/m/MRMS_Hourly", src.MRMSMultiSensorDownloader.LAYOUT_DATED),
     ]
 
 
@@ -612,7 +639,7 @@ def test_ana_window_shift_comes_from_the_source(tmp_path):
 def test_unregistered_forcing_is_logged(caplog):
     jobs = fe.build_jobs(config(input_forcings=[22], input_force_dirs=["/x"]))
     assert jobs == []
-    assert "No downloader is registered for forcing 22" in caplog.text
+    assert "No downloader is registered for HRRR/ExtAnA[Alaska] (InputForcings 22)" in caplog.text
 
 
 def test_forecast_horizon_is_passed_as_cap(tmp_path):

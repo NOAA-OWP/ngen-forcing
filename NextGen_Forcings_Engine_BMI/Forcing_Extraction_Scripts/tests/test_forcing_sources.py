@@ -62,6 +62,23 @@ def test_products_carry_their_key_and_number():
     assert str(fs.product("InputForcings", 2)) == "InputForcings 2"
 
 
+def _registered():
+    """(product, downloader, whether the downloader fetches the product's own source) of each registration."""
+    for ana, products in ((False, fe.FORECAST_PRODUCTS), (True, fe.ANA_PRODUCTS)):
+        for prod in products:
+            cls = src.downloader_for(prod, ana)
+            yield pytest.param(prod, cls, True, id=f"{'AnA' if ana else 'forecast'}-{prod}-{cls and cls.__name__}")
+    for prod, (cls, _) in fe.SECOND_DIR_SRC.items():  # the Stage IV options also fetch MRMS
+        yield pytest.param(prod, cls, False, id=f"{prod}-{cls.__name__}")
+
+
+@pytest.mark.parametrize("prod,cls,own_source", list(_registered()))
+def test_extraction_registry_agrees_with_the_shared_tables(prod, cls, own_source):
+    assert prod.region in cls.REGIONS or (prod.region is None and None not in cls.REGIONS)
+    if own_source:
+        assert cls.SOURCE is prod.source
+
+
 # ----------------------------------------------------------------------------- resolution
 
 @pytest.mark.parametrize("values,region,expected", [
@@ -154,14 +171,14 @@ def _extraction_config(**overrides):
 
 def test_extraction_config_resolves_names_for_its_region():
     cfg = _extraction_config(Region="Alaska", InputForcings=["HRRR"], SuppPcp=["NBM"])
-    assert (cfg.region, cfg.input_forcings, cfg.supp_precip_forcings) == (ALASKA, [19], [9])
+    assert (cfg.region, cfg.input_forcings, cfg.supp_precip_forcings) == (ALASKA, [fs.INPUT_FORCINGS[19]], [fs.SUPP_PCP[9]])
     assert [(j.downloader, j.region) for j in fe.build_jobs(cfg)] == [
         (src.HRRRDownloader, ALASKA), (src.NBMDownloader, ALASKA)]
 
 
 def test_extraction_config_without_region_is_unchanged():
     cfg = _extraction_config(InputForcings=[3], SuppPcp=[8])
-    assert (cfg.region, cfg.input_forcings, cfg.supp_precip_forcings) == (None, [3], [8])
+    assert (cfg.region, cfg.input_forcings, cfg.supp_precip_forcings) == (None, [fs.INPUT_FORCINGS[3]], [fs.SUPP_PCP[8]])
 
 
 def test_extraction_config_rejects_a_number_for_another_region():
