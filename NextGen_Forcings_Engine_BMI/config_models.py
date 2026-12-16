@@ -85,6 +85,10 @@ class ForcingExtractionConfig:
     region: typing.Optional[Region] = None
     #: NWM_Geogrid, whose domain is the region of NWM input.
     nwm_geogrid: typing.Optional[str] = None
+    #: InputMandatory and SuppPcpMandatory, one value per product: 1 where the engine stops without the
+    #: product's files, 0 where it runs on without them. None where the configuration gives none.
+    input_mandatory: typing.Optional[list[int]] = None
+    supp_precip_mandatory: typing.Optional[list[int]] = None
 
     def __post_init__(self) -> None:
         if self.region is not None:
@@ -126,4 +130,13 @@ class ForcingExtractionConfig:
             check_file_availability=int(data.get("check_file_availability", 0)),
             region=region,
             nwm_geogrid=data.get("NWM_Geogrid"),
+            input_mandatory=_flags(data.get("InputMandatory")),
+            supp_precip_mandatory=_flags(data.get("SuppPcpMandatory")),
         )
+
+
+def _flags(value: typing.Any) -> typing.Optional[list[int]]:
+    """InputMandatory or SuppPcpMandatory as a list, or None if not given."""
+    if value is None:
+        return None
+    return list(value) if isinstance(value, list) else [value]

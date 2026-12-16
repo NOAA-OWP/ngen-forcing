@@ -125,6 +125,8 @@ class ExtractionJob:
     out_dir: str
     horizon_minutes: int | None = None
     local_layout: str | None = None
+    #: The product's InputMandatory or SuppPcpMandatory value: whether the engine stops without its files.
+    mandatory: bool = True
 
     @property
     def label(self) -> str:
@@ -153,6 +155,11 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
     return jobs
 
 
+def _mandatory(flags: list[int] | None, i: int) -> bool:
+    """Whether product ``i`` is mandatory: its flag is 1, or the configuration gives none for it."""
+    return flags is None or i >= len(flags) or flags[i] != 0
+
+
 def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[ExtractionJob]:
     ana = cfg.ana_flag == 1
     products, other_products = (ANA_PRODUCTS, FORECAST_PRODUCTS) if ana else (FORECAST_PRODUCTS, ANA_PRODUCTS)
@@ -160,8 +167,8 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
     horizons = list(cfg.fcst_input_horizons)
     jobs: list[ExtractionJob] = []
 
-    def add(product: ForcingProduct, out_dir: str, horizon: int | None, downloader: Downloader | None = None,
-            local_layout: str | None = None) -> None:
+    def add(product: ForcingProduct, out_dir: str, horizon: int | None, mandatory: bool,
+            downloader: Downloader | None = None, local_layout: str | None = None) -> None:
         if downloader is None and product in products:
             downloader = sources.downloader_for(product, ana)
         if downloader is None and product.source in SUPPLIED_LOCALLY:
@@ -187,12 +194,13 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
                 problems.append(f"{product.key} {product.name or product.number} is not tied to a region "
                                 "and the configuration has no Region.")
                 return
-        jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout))
+        jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout, mandatory))
 
     if len(cfg.input_force_dirs) < len(cfg.input_forcings):
         raise ValueError("InputForcingDirectories must have one entry per InputForcings value.")
     for i, product in enumerate(cfg.input_forcings):
-        add(product, cfg.input_force_dirs[i], horizons[i] if i < len(horizons) else None)
+        add(product, cfg.input_force_dirs[i], horizons[i] if i < len(horizons) else None,
+            _mandatory(cfg.input_mandatory, i))
 
     supp = list(cfg.supp_precip_forcings)
     if not supp:
@@ -207,24 +215,26 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
         (product,) = joined
         if len(supp) != 1 or not supp_dirs:
             raise ValueError(f"SuppPcp {product.name} must be the only SuppPcp option and needs a directory.")
-        add(product, supp_dirs[0], supp_horizon)
+        mandatory = _mandatory(cfg.supp_precip_mandatory, 0)
+        add(product, supp_dirs[0], supp_horizon, mandatory)
         if len(supp_dirs) > 1:
             downloader, layout = SECOND_DIR_SRC[product]
-            add(product, supp_dirs[1], supp_horizon, downloader=downloader, local_layout=layout)
+            add(product, supp_dirs[1], supp_horizon, mandatory, downloader=downloader, local_layout=layout)
         else:
             problems.append(f"{product} needs a second SuppPcpDirectories entry, for its MRMS MultiSensor files.")
         return jobs
 
     if len(supp_dirs) < len(supp):
         raise ValueError("SuppPcpDirectories must have one entry per SuppPcp value.")
-    for product, out_dir in zip(supp, supp_dirs):
+    for i, (product, out_dir) in enumerate(zip(supp, supp_dirs)):
+        mandatory = _mandatory(cfg.supp_precip_mandatory, i)
         if product.variant is Variant.SUBHOURLY_CYCLING:
             # Sub-hourly MRMS cycling also needs hourly MultiSensor MRMS for bias correction.
-            add(product, f"{out_dir}/MRMS_SubHourly", supp_horizon)
-            add(HOURLY_MRMS, f"{out_dir}/MRMS_Hourly", supp_horizon,
+            add(product, f"{out_dir}/MRMS_SubHourly", supp_horizon, mandatory)
+            add(HOURLY_MRMS, f"{out_dir}/MRMS_Hourly", supp_horizon, mandatory,
                 local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_DATED)
         else:
-            add(product, out_dir, supp_horizon)
+            add(product, out_dir, supp_horizon, mandatory)
     return jobs
 
 
@@ -234,6 +244,14 @@ def validate(cfg: ForcingExtractionConfig) -> None:
         raise ValueError(f"AnAFlag must be 0 or 1, got {cfg.ana_flag!r}.")
     if cfg.ana_flag == 1 and cfg.look_back < 60:
         raise ValueError(f"LookBack must be at least 60 minutes for an AnA run, got {cfg.look_back!r}.")
+    for key, flags, products in (("InputMandatory", cfg.input_mandatory, cfg.input_forcings),
+                                 ("SuppPcpMandatory", cfg.supp_precip_mandatory, cfg.supp_precip_forcings)):
+        if flags is None or not products:
+            continue
+        if len(flags) != len(products):
+            raise ValueError(f"{key} must have one value per product, got {len(flags)} for {len(products)}.")
+        if any(flag not in (0, 1) or isinstance(flag, bool) for flag in flags):
+            raise ValueError(f"{key} values must be 0 or 1, got {flags!r}.")
 
 
 def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> ForecastDownloader:
@@ -270,21 +288,40 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         check_file_availability=cfg.check_file_availability,
         subhourly_avg=subhourly_avg,
         max_forecast_hour=max_forecast_hour,
+        mandatory=job.mandatory,
         **options,
     )
 
 
 def retrieve_forcing(cfg: ForcingExtractionConfig) -> None:
-    """Download forecast forcing data based on requested sources in configuration."""
+    """
+    Download the forcing data a configuration needs, or check that it is available.
+
+    Every product is attempted. One whose files cannot all be downloaded, or are not all available,
+    is treated as the engine treats it: a product it runs on without (InputMandatory or
+    SuppPcpMandatory 0) is reported with a warning; any other ends the run, once every product has
+    been attempted, with a DownloadError naming each.
+    """
     validate(cfg)
-    missing: list[str] = []
+    checking = cfg.check_file_availability == 1
+    failed: list[str] = []
     for job in build_jobs(cfg):
         downloader = make_downloader(cfg, job)
-        if not downloader.run():
-            missing.append(f"{job.product} ({job.label})")
+        try:
+            if downloader.run():
+                continue
+            problem = ("files are missing upstream" if checking else
+                       f"{len(downloader.failures)} download(s) failed")
+        except DownloadError as exc:
+            problem = str(exc)
+        name = str(job.product) if job.label == str(job.product) else f"{job.product} ({job.label})"
+        if job.mandatory:
+            failed.append(f"{name}: {problem}")
+        else:
+            LOG.warning("%s is not mandatory, and the engine runs without the missing files: %s", name, problem)
 
-    if missing:
-        raise DownloadError("Files are missing upstream for: " + "; ".join(missing))
+    if failed:
+        raise DownloadError("Mandatory products are incomplete:\n  " + "\n  ".join(failed))
 
 
 def main() -> None:
