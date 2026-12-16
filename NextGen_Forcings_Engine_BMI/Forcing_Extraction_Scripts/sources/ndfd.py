@@ -37,6 +37,8 @@ class NDFDDownloader(ForecastDownloader):
     cycle can only be populated while that issuance is close to the cycle time.
     """
 
+    probe_age_hours = 0  # upstream holds only the latest issuance
+
     REGIONS = {
         Region.CONUS: NDFDArea("conus"),
         Region.ALASKA: NDFDArea("alaska"),

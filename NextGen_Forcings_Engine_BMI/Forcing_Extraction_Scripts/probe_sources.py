@@ -41,10 +41,6 @@ from Forcing_Extraction_Scripts.forecast_download_base import (
 )
 from Forcing_Extraction_Scripts.sources import Source, all_sources, parse_source
 
-#: How old (hours) a cycle must be before it is expected to be complete upstream.
-DEFAULT_AGE_HOURS = 26
-#: Products whose upstream only holds the latest issuance are probed at the newest cycle.
-AGE_HOURS_OVERRIDE: dict[str, int] = {"NDFDDownloader": 0}
 #: How far back to search for a cycle the product runs at.
 SEARCH_HOURS = 48
 
@@ -114,10 +110,12 @@ class SourceProbe:
     files_for_cycle: int = 0
     probes: list[FileProbe] = field(default_factory=list)
     error: str = ""
+    #: Why the source was not probed (its downloader's probe_skip).
+    skipped: str = ""
 
     @property
     def ok(self) -> bool:
-        return not self.error and bool(self.probes) and all(p.ok for p in self.probes)
+        return bool(self.skipped) or (not self.error and bool(self.probes) and all(p.ok for p in self.probes))
 
 
 def registrations() -> dict[Source, list[str]]:
@@ -185,8 +183,8 @@ def source_cycle(source: Source, now: datetime | None = None) -> SourceCycle:
     """Choose a recently published cycle for ``source`` and list the files its downloader would fetch."""
     cls, region = source
     with tempfile.TemporaryDirectory() as out_dir:
-        age = AGE_HOURS_OVERRIDE.get(cls.__name__, DEFAULT_AGE_HOURS)
-        cycle = pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
+        age = cls.probe_age_hours
+        cycle = cls.probe_cycle or pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
         if cycle is None:
             raise LookupError(f"no cycle in the {SEARCH_HOURS} h before now-{age} h yields any files")
         urls = list(dict.fromkeys(u for _, u, _ in make_probe_downloader(source, cycle, out_dir).iter_remote_files()))
@@ -203,6 +201,9 @@ def source_label(source: Source) -> str:
 def probe_source(source: Source, *, probe_all: bool = False, now: datetime | None = None,
                  regs: dict[Source, list[str]] | None = None) -> SourceProbe:
     result = SourceProbe(source_label(source), registered_as=(regs or {}).get(source, []))
+    if source[0].probe_skip:
+        result.skipped = source[0].probe_skip
+        return result
     try:
         chosen = source_cycle(source, now)
     except Exception as exc:  # report and continue with the other sources
@@ -226,9 +227,12 @@ def sources_from_args(specs: list[str]) -> list[Source]:
 def format_report(results: list[SourceProbe]) -> str:
     lines = []
     for r in results:
-        status = "OK  " if r.ok else "FAIL"
+        status = "SKIP" if r.skipped else "OK  " if r.ok else "FAIL"
         reg = ", ".join(r.registered_as) or "not registered"
         lines.append(f"{status} {r.source} ({reg})")
+        if r.skipped:
+            lines.append(f"       {r.skipped}")
+            continue
         if r.error:
             lines.append(f"       {r.error}")
             continue

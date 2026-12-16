@@ -327,6 +327,13 @@ class ForecastDownloader(ABC):
     mutable_upstream: bool = False
     #: A 404 for a cycle older than this many hours is final and is not retried.
     archived_after_hours: int = 48
+    #: probe_sources.py: hours after a cycle by which upstream should have all its files; the probe
+    #: looks for a cycle at least this old.
+    probe_age_hours: typing.ClassVar[int] = 26
+    #: probe_sources.py: a fixed cycle to probe instead of a recent one, for a record of past data.
+    probe_cycle: typing.ClassVar[datetime | None] = None
+    #: probe_sources.py: why the source cannot be probed over HTTP, if it cannot; it is then skipped.
+    probe_skip: typing.ClassVar[str] = ""
     #: How much later an Analysis and Assimilation (AnA) run's processing window is for this source.
     #: The hourly observation products (MRMS, Stage IV) are shifted one hour.
     ana_window_shift: typing.ClassVar[timedelta] = timedelta(0)
