@@ -131,8 +131,8 @@ def test_global_sources_take_region_none(tmp_path):
 
 def test_only_global_sources_cover_a_single_region():
     single = {cls for cls in src.DOWNLOADERS if None not in cls.REGIONS and len(cls.REGIONS) == 1}
-    # NLDAS-2 is published for CONUS only.
-    assert single == {src.NLDAS2Downloader}
+    # AORC and NLDAS-2 are published for CONUS only.
+    assert single == {src.AORCDownloader, src.NLDAS2Downloader}
 
 
 def test_cli_takes_no_region_for_a_global_source(tmp_path):
