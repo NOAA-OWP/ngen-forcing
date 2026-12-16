@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "medium_range_ndfd"
 Region: CONUS
-InputForcings: [3, 25]
+InputForcings: [GFS, NDFD]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NDFD_test/GFS",'/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NDFD_test/NDFD']
 InputForcingTypes: ["GRIB2","GRIB2"]
 InputMandatory: [1,1]

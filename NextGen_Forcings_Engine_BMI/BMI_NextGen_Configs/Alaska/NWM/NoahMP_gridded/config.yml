@@ -3,7 +3,7 @@ initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "NWM"
 Region: Alaska
-InputForcings: [27]
+InputForcings: [NWMV3Retrospective]
 InputForcingDirectories: ["/home/NWMv3_Alaska"]
 InputForcingTypes: ["NWM"]
 InputMandatory: [1]
