@@ -2,7 +2,8 @@ time_step_seconds: 3600
 initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "short_range"
-InputForcings: [16,8]
+Region: Hawaii
+InputForcings: [NAMNest/RadiationOnly, HiResWARW]
 InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/NAM_Nest_Hawaii", "/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/WRF_ARW_Hawaii"]
 InputForcingTypes: ["GRIB2", "GRIB2"]
 InputMandatory: [1,1]

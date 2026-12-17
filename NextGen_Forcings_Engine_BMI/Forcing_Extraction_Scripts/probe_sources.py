@@ -39,12 +39,8 @@ from Forcing_Extraction_Scripts.forecast_download_base import (
     ForecastDownloader,
     content_signature_problem,
 )
-from Forcing_Extraction_Scripts.sources import Source, all_sources, parse_source
+from Forcing_Extraction_Scripts.sources import Source, all_sources, downloader_for, parse_source
 
-#: How old (hours) a cycle must be before it is expected to be complete upstream.
-DEFAULT_AGE_HOURS = 26
-#: Products whose upstream only holds the latest issuance are probed at the newest cycle.
-AGE_HOURS_OVERRIDE: dict[str, int] = {"NDFDDownloader": 0}
 #: How far back to search for a cycle the product runs at.
 SEARCH_HOURS = 48
 
@@ -114,21 +110,33 @@ class SourceProbe:
     files_for_cycle: int = 0
     probes: list[FileProbe] = field(default_factory=list)
     error: str = ""
+    #: Why the source was not probed (its downloader's probe_skip).
+    skipped: str = ""
 
     @property
     def ok(self) -> bool:
-        return not self.error and bool(self.probes) and all(p.ok for p in self.probes)
+        return bool(self.skipped) or (not self.error and bool(self.probes) and all(p.ok for p in self.probes))
 
 
 def registrations() -> dict[Source, list[str]]:
-    """Map (downloader class, region) -> forcing identifiers it is registered under in forcing_extraction."""
+    """
+    Map (downloader class, region) -> the products it is registered for in forcing_extraction. A
+    regional downloader of a product not tied to one region is registered for every region it covers.
+    """
     import forcing_extraction as fe
 
     regs: dict[Source, list[str]] = {}
-    for label, table in (("forecast", fe.FORCING_SRC), ("AnA", fe.FORCING_ANA_SRC),
-                         ("Stage IV MRMS", fe.STAGE4_MRMS_SRC)):
-        for key, source in table.items():
-            regs.setdefault(source, []).append(f"{label} {key}")
+
+    def add(cls, product, label):
+        regions = [product.region] if product.region or None in cls.REGIONS else list(cls.REGIONS)
+        for region in regions:
+            regs.setdefault((cls, region), []).append(f"{label} {product.label} ({product.key} {product.number})")
+
+    for mode, ana, products in (("forecast", False, fe.FORECAST_PRODUCTS), ("AnA", True, fe.ANA_PRODUCTS)):
+        for product in products:
+            add(downloader_for(product, ana), product, mode)
+    for product, (cls, _) in fe.SECOND_DIR_SRC.items():
+        add(cls, product, "second directory of")
     return regs
 
 
@@ -185,8 +193,8 @@ def source_cycle(source: Source, now: datetime | None = None) -> SourceCycle:
     """Choose a recently published cycle for ``source`` and list the files its downloader would fetch."""
     cls, region = source
     with tempfile.TemporaryDirectory() as out_dir:
-        age = AGE_HOURS_OVERRIDE.get(cls.__name__, DEFAULT_AGE_HOURS)
-        cycle = pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
+        age = cls.probe_age_hours
+        cycle = cls.probe_cycle or pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
         if cycle is None:
             raise LookupError(f"no cycle in the {SEARCH_HOURS} h before now-{age} h yields any files")
         urls = list(dict.fromkeys(u for _, u, _ in make_probe_downloader(source, cycle, out_dir).iter_remote_files()))
@@ -203,6 +211,10 @@ def source_label(source: Source) -> str:
 def probe_source(source: Source, *, probe_all: bool = False, now: datetime | None = None,
                  regs: dict[Source, list[str]] | None = None) -> SourceProbe:
     result = SourceProbe(source_label(source), registered_as=(regs or {}).get(source, []))
+    skip = source[0].probe_skip_reason()
+    if skip:
+        result.skipped = skip
+        return result
     try:
         chosen = source_cycle(source, now)
     except Exception as exc:  # report and continue with the other sources
@@ -226,9 +238,12 @@ def sources_from_args(specs: list[str]) -> list[Source]:
 def format_report(results: list[SourceProbe]) -> str:
     lines = []
     for r in results:
-        status = "OK  " if r.ok else "FAIL"
+        status = "SKIP" if r.skipped else "OK  " if r.ok else "FAIL"
         reg = ", ".join(r.registered_as) or "not registered"
         lines.append(f"{status} {r.source} ({reg})")
+        if r.skipped:
+            lines.append(f"       {r.skipped}")
+            continue
         if r.error:
             lines.append(f"       {r.error}")
             continue

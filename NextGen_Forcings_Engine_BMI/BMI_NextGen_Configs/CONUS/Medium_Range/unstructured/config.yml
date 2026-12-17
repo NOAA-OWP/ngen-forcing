@@ -2,7 +2,8 @@ time_step_seconds: 3600
 initial_time: 0
 NWM_VERSION: 4.0
 NWM_CONFIG: "medium_range"
-InputForcings: [3] 
+Region: CONUS
+InputForcings: [GFS]
 InputForcingDirectories: ["./GFS_Data"]
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]

@@ -7,6 +7,7 @@ import numpy as np
 
 from . import time_handling
 from . import err_handler
+from .. import forcing_sources
 
 FORCE_COUNT = 27
 
@@ -24,6 +25,8 @@ class ConfigOptions:
         self.bmi_time = None
         self.current_time = None
         self.bmi_time_index = 0
+        #: Region of interest (forcing_sources.Region), or None if the configuration names none.
+        self.region = None
         self.input_forcings = None
         self.precip_only_flag = False
         self.supp_precip_forcings = None
@@ -133,11 +136,28 @@ class ConfigOptions:
         self.aws_time = None
         self.nwm_geogrid = None
 
+    def _resolve_forcings(self, values, key):
+        """
+        Return InputForcings or SuppPcp values (numbers and data source names) as numbers, for the
+        configured region; exit with an error for unknown names and products of another region.
+        """
+        try:
+            return forcing_sources.resolve_numbers(values, key, self.region)
+        except ValueError as err:
+            err_handler.err_out_screen(str(err))
+
     def read_config(self, cfg):
         """
         Read in options from the configuration file and check that proper options
         were provided.
         """
+        # Region of interest: optional. When given, InputForcings and SuppPcp may name products by
+        # data source, and numbers for products of other regions are rejected.
+        try:
+            self.region = forcing_sources.config_region(cfg)
+        except ValueError as err:
+            err_handler.err_out_screen(str(err))
+
         # Read in the base input forcing options as an array of values to map.
         try:
             self.supp_precip_forcings = cfg['SuppPcp']
@@ -147,6 +167,7 @@ class ConfigOptions:
             err_handler.err_out_screen('Unable to locate SuppPcp under SuppForcing section in configuration file.')
         except json.decoder.JSONDecodeError:
             err_handler.err_out_screen('Improper SuppPcp option specified in configuration file')
+        self.supp_precip_forcings = self._resolve_forcings(self.supp_precip_forcings, 'SuppPcp')
 
         self.number_supp_pcp = len(self.supp_precip_forcings)
 
@@ -164,6 +185,7 @@ class ConfigOptions:
                 err_handler.err_out_screen('Unable to locate InputForcings under Input section in configuration file.')
             except json.decoder.JSONDecodeError:
                 err_handler.err_out_screen('Improper InputForcings option specified in configuration file')
+            self.input_forcings = self._resolve_forcings(self.input_forcings, 'InputForcings')
             if len(self.input_forcings) == 0:
                 err_handler.err_out_screen('Please choose at least one InputForcings dataset to process')
             self.number_inputs = len(self.input_forcings)
@@ -1169,6 +1191,7 @@ class ConfigOptions:
             err_handler.err_out_screen('Unable to locate SuppPcp under SuppForcing section in configuration file.')
         except json.decoder.JSONDecodeError:
             err_handler.err_out_screen('Improper SuppPcp option specified in configuration file')
+        self.supp_precip_forcings = self._resolve_forcings(self.supp_precip_forcings, 'SuppPcp')
         self.number_supp_pcp = len(self.supp_precip_forcings)
 
         # Read in the supp pcp types (GRIB[1|2], NETCDF)

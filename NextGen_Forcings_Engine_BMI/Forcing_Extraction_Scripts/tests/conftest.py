@@ -12,6 +12,15 @@ BMI_DIR = Path(__file__).resolve().parents[2]
 if str(BMI_DIR) not in sys.path:
     sys.path.insert(0, str(BMI_DIR))
 
+#: The configurations shipped in BMI_NextGen_Configs/<region>/<configuration>/<grid>/config.yml.
+CONFIG_DIR = BMI_DIR / "BMI_NextGen_Configs"
+SHIPPED_CONFIGS = sorted(CONFIG_DIR.glob("*/**/config.yml"))
+
+
+def config_id(path: Path) -> str:
+    """A shipped configuration's directory under BMI_NextGen_Configs, e.g. ``Alaska/AnA/hydrofabric``."""
+    return str(path.relative_to(CONFIG_DIR).parent)
+
 
 def pytest_addoption(parser):
     parser.addoption("--live", action="store_true", default=False,
