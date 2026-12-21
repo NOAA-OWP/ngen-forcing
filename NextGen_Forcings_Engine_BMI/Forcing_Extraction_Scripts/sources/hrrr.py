@@ -74,7 +74,12 @@ class _HRRRBase(ForecastDownloader):
 
     def build_file_url_and_name(self, d_start, forecast_hour, _):
         filename = f"hrrr.t{d_start.strftime('%H')}z.{self.product}f{forecast_hour:02d}{self.domain.suffix}.grib2"
-        url = os.path.join(self.base_url, f"hrrr.{d_start.strftime('%Y%m%d')}", self.domain.subdir, filename)
+        url = "/".join([
+            self.base_url.rstrip("/"),
+            f"hrrr.{d_start.strftime('%Y%m%d')}",
+            self.domain.subdir,
+            filename,
+        ])
         return url, filename
 
 
