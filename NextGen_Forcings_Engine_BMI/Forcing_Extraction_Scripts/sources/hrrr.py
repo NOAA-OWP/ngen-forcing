@@ -156,11 +156,15 @@ class HRRRExtAnADownloader(HRRRAnADownloader):
     MODE = "ExtAnA"
     REGIONS = {Region.ALASKA: ALASKA}
 
+    @classmethod
+    def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
+        # Default to a 28-hour Alaska extended AnA window (no forecast lagback).
+        return 28, cls.default_cleanback, 0
+
     def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
         for hour in hours:
-            valid = hour - timedelta(hours=1)
-            cycle = alaska_cycle(valid)
-            yield cycle, (valid - cycle) // timedelta(hours=1)
+            cycle = alaska_cycle(hour)
+            yield cycle, (hour - cycle) // timedelta(hours=1)
 
 
 class _HRRRSubhourlyBase(_HRRRBase):
