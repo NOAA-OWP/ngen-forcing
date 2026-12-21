@@ -103,17 +103,29 @@ class HRRRAnADownloader(_HRRRBase):
 
     MODE = "AnA"
 
+    @classmethod
+    def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
+        if region is Region.ALASKA:
+            # Match a standard 3-hour Alaska AnA window (no forecast lagback).
+            return 3, cls.default_cleanback, 0
+        return super().window_defaults(region)
+
     def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
-        """(cycle, forecast hour) read for each of the hours processed, with the hour before it."""
-        cycle = alaska_cycle(hours[0])
-        for hour in hours:
-            yield cycle, (hour - cycle) // timedelta(hours=1) - 2
+        """Yield ``(cycle, forecast_hour)`` pairs matching the NCAR deck."""
+        if len(hours) <= 3:
+            cycle = alaska_cycle(hours[-1])
+            for hour in hours:
+                yield cycle, (hour - cycle) // timedelta(hours=1)
+        else:
+            for hour in hours:
+                cycle = alaska_cycle(hour)
+                yield cycle, (hour - cycle) // timedelta(hours=1)
 
     def _alaska_targets(self) -> dict[datetime, list[int]]:
         hours = [d for _, d in super()._window()]
         targets: dict[datetime, set[int]] = {}
-        for cycle, hour in (self._alaska_reads(hours) if hours else ()):
-            targets.setdefault(cycle, set()).update((hour - 1, hour))
+        for cycle, fh in (self._alaska_reads(hours) if hours else ()):
+            targets.setdefault(cycle, set()).add(fh)
         return {cycle: sorted(found) for cycle, found in sorted(targets.items())}
 
     def _window(self) -> typing.Iterator[tuple[int, datetime]]:
