@@ -8,9 +8,12 @@ the readers in NextGen_Forcings_Engine/core/time_handling.py on the ensemble_mvp
 import datetime as dt
 import email.utils
 import gzip
+import importlib
 import logging
 import os
+import re
 import sys
+import types
 
 import pytest
 
@@ -284,7 +287,7 @@ def test_mrms_radar_only_and_precip_rate_paths(tmp_path):
 @pytest.mark.parametrize("source,url,local", [
     ((src.HRRRDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsfcf00.grib2", "hrrr.{day}/conus"),
     ((src.HRRRDownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t12z.wrfsfcf00.ak.grib2", "hrrr.{day}/alaska"),
-    ((src.HRRRAnADownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t06z.wrfsfcf03.ak.grib2", "hrrr.{day}/alaska"),
+    ((src.HRRRAnADownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t06z.wrfsfcf06.ak.grib2", "hrrr.{day}/alaska"),
     ((src.HRRRSubhourlyDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf00.grib2", "hrrr.{day}/subhourly"),
     ((src.HRRRSubhourlyAnADownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf01.grib2", "hrrr.{day}/subhourly"),
     ((src.NAMNestDownloader, Region.ALASKA), "nam.{day}/nam.t12z.alaskanest.hiresf01.tm00.grib2", "nam.{day}"),
@@ -859,29 +862,46 @@ def test_probe_picks_last_cycles_before_retirement(tmp_path):
 
 ALASKA_ANA = dict(b_date_proc=dt.datetime(2023, 9, 27, 17), input_force_dirs=["/x"])
 
-#: find_ak_hrrr_neighbors: the 3-hourly cycle read for an hour of the day (day offset, cycle hour).
-AK_CYCLE = {0: (-1, 18), 1: (-1, 18), 2: (-1, 18), 3: (-1, 21), 4: (-1, 21), 5: (-1, 21),
-            6: (0, 0), 7: (0, 0), 8: (0, 0), 9: (0, 3), 10: (0, 3), 11: (0, 3),
-            12: (0, 6), 13: (0, 6), 14: (0, 6), 15: (0, 9), 16: (0, 9), 17: (0, 9),
-            18: (0, 12), 19: (0, 12), 20: (0, 12), 21: (0, 15), 22: (0, 15), 23: (0, 15)}
+
+@pytest.fixture
+def time_handling(monkeypatch):
+    """The engine's core/time_handling.py, with its imports that need ESMF and MPI replaced."""
+    pytest.importorskip("pandas")
+    package = "NextGen_Forcings_Engine.core"
+    err_handler = types.ModuleType(f"{package}.err_handler")
+    for name in ("log_msg", "log_warning", "log_critical", "check_program_status"):
+        setattr(err_handler, name, lambda *_: None)
+    input_mod = types.ModuleType(f"{package}.forcingInputMod")
+    input_mod.input_forcings = types.SimpleNamespace(NETCDF="NETCDF")
+    core = importlib.import_module(package)
+    for module in (err_handler, input_mod):
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        monkeypatch.setattr(core, module.__name__.rpartition(".")[2], module, raising=False)
+    monkeypatch.delitem(sys.modules, f"{package}.time_handling", raising=False)
+    monkeypatch.setattr(core, "time_handling", None, raising=False)  # restored with the modules above
+    yield importlib.import_module(f"{package}.time_handling")
+    sys.modules.pop(f"{package}.time_handling", None)
 
 
-def engine_alaska_reads(cfg):
-    """(cycle, forecast hour) pairs the engine reads for HRRR/AnA or HRRR/ExtAnA, transcribed from
-    find_ak_hrrr_neighbors (core/time_handling.py) and the AnA time stepping of model.py."""
-    begin, steps = fe.engine_ana_steps(cfg)
-    ext = cfg.input_forcings[0] == find_product("InputForcings", "HRRR/ExtAnA")
-    reads = set()
-    for k in range(1, steps + 1):
-        future_time = 3600 * k
-        time = begin + dt.timedelta(seconds=future_time - 7200) if ext else begin
-        days, hour = AK_CYCLE[time.hour]
-        cycle = dt.datetime(time.year, time.month, time.day) + dt.timedelta(days=days, hours=hour)
-        if ext:
-            current = {0: 6, 1: 7, 2: 8}[time.hour % 3]
-        else:
-            current = {0: 4, 1: 5, 2: 6}[begin.hour % 3] + future_time // 3600 - 1
-        reads |= {(cycle, current - 1), (cycle, current)}
+def engine_alaska_reads(time_handling, cfg):
+    """
+    (cycle, forecast hour) of the file the engine regrids (file_in2) at each step of an HRRR/AnA or
+    HRRR/ExtAnA run, from its own time handling. The first BMI update() has a future_time of 3600 s.
+    """
+    options = types.SimpleNamespace(
+        realtime_flag=False, b_date_proc=cfg.b_date_proc, look_back=cfg.look_back, output_freq=cfg.output_freq,
+        fcst_freq=cfg.fcst_freq, fcst_shift=cfg.fcst_shift, input_forcings=[cfg.input_forcings[0].number],
+        ana_flag=1, grid_type="hydrofabric", current_output_step=1)
+    time_handling.calculate_lookback_window(options)
+    reads = []
+    for step in range(1, options.nFcsts + 1):
+        options.future_time = 3600.0 * step
+        forcing = types.SimpleNamespace(skip=False, inDir="", file_ext=".grib2", file_in1=None, file_in2=None,
+                                        regridded_forcings1=None, regridded_forcings2=None, enforce=1)
+        time_handling.find_ak_hrrr_neighbors(forcing, options, None, types.SimpleNamespace(rank=1))
+        day, hour, forecast_hour = re.fullmatch(
+            r"/hrrr\.(\d{8})/alaska/hrrr\.t(\d\d)z\.wrfsfcf(\d\d)\.ak\.grib2", forcing.file_in2).groups()
+        reads.append((dt.datetime.strptime(day + hour, "%Y%m%d%H"), int(forecast_hour)))
     return reads
 
 
@@ -895,19 +915,37 @@ def alaska_downloads(cfg, tmp_path):
     return found
 
 
-@pytest.mark.parametrize("forcing", ["HRRR/AnA", "HRRR/ExtAnA"])
-@pytest.mark.parametrize("look_back", [180, 1680])
-@pytest.mark.parametrize("hour", range(0, 24, 5))
-def test_alaska_ana_downloads_what_the_engine_reads(forcing, look_back, hour, tmp_path):
+@pytest.mark.parametrize("forcing,look_back", [("HRRR/AnA", 180), ("HRRR/ExtAnA", 1440), ("HRRR/ExtAnA", 1680)])
+@pytest.mark.parametrize("hour", range(24))
+def test_alaska_ana_downloads_what_the_engine_reads(time_handling, forcing, look_back, hour, tmp_path):
     cfg = config(input_forcings=[forcing], look_back=look_back,
                  **{**ALASKA_ANA, "b_date_proc": dt.datetime(2023, 9, 27, hour)})
-    assert alaska_downloads(cfg, tmp_path) == engine_alaska_reads(cfg)
+    reads = engine_alaska_reads(time_handling, cfg)
+    begin, steps = fe.engine_ana_steps(cfg)
+    assert [cycle + dt.timedelta(hours=f) for cycle, f in reads] == [begin + dt.timedelta(hours=h) for h in range(steps)]
+    assert alaska_downloads(cfg, tmp_path) == set(reads)
+
+
+@pytest.mark.parametrize("hour,cycle,hours", [
+    # AnA cycle  HRRR cycle  forecast hours of -2 h, -1 h and 0 h
+    (0,          -6,         [4, 5, 6]),
+    (1,          -6,         [5, 6, 7]),
+    (2,          -6,         [6, 7, 8]),
+    (3,          -3,         [4, 5, 6]),
+    (15,         9,          [4, 5, 6]),
+    (17,         9,          [6, 7, 8]),
+])
+def test_alaska_ana_follows_the_ncar_mapping(time_handling, hour, cycle, hours):
+    """Slides 5 and 6 of the NCAR Alaska forcing engine configurations (2021-03-10)."""
+    day = dt.datetime(2023, 9, 27)
+    cfg = config(input_forcings=["HRRR/AnA"], **{**ALASKA_ANA, "b_date_proc": day + dt.timedelta(hours=hour)})
+    assert engine_alaska_reads(time_handling, cfg) == [(day + dt.timedelta(hours=cycle), f) for f in hours]
 
 
 @pytest.mark.parametrize("forcing,expected", [
     # forcing       expected (cycle hour on 2023-09-27, forecast hours)
-    ("HRRR/AnA",    {9: [3, 4, 5, 6]}),
-    ("HRRR/ExtAnA", {6: [7, 8], 9: [5, 6, 7]}),
+    ("HRRR/AnA",    {9: [6, 7, 8]}),
+    ("HRRR/ExtAnA", {9: [6, 7, 8]}),
 ])
 def test_alaska_ana_example(forcing, expected, tmp_path):
     found = alaska_downloads(config(input_forcings=[forcing], look_back=180, **ALASKA_ANA), tmp_path)
@@ -915,11 +953,11 @@ def test_alaska_ana_example(forcing, expected, tmp_path):
 
 
 def test_alaska_ana_downloader_standalone(tmp_path):
-    # The window is the hours the run processes: 15Z-17Z reads the 09Z cycle, hours valid 2 hours earlier.
+    # The window is the hours the run processes: 15Z-17Z read the 09Z cycle.
     downloader = make((src.HRRRAnADownloader, Region.ALASKA), tmp_path, start=dt.datetime(2023, 9, 27, 18),
                       lookback_hours=3)
     assert [rel(path, tmp_path) for _, _, path in files(downloader)] == [
-        f"hrrr.20230927/alaska/hrrr.t09z.wrfsfcf{h:02d}.ak.grib2" for h in (3, 4, 5, 6)]
+        f"hrrr.20230927/alaska/hrrr.t09z.wrfsfcf{h:02d}.ak.grib2" for h in (6, 7, 8)]
     conus = make((src.HRRRAnADownloader, Region.CONUS), tmp_path, start=dt.datetime(2023, 9, 27, 18), lookback_hours=2)
     assert [rel(path, tmp_path) for _, _, path in files(conus)] == [
         f"hrrr.20230927/conus/hrrr.t{h}z.wrfsfcf01.grib2" for h in (16, 17)]

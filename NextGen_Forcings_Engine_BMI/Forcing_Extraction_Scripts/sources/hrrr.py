@@ -98,7 +98,8 @@ class HRRRAnADownloader(_HRRRBase):
     CONUS: ``ana_hours`` of each cycle in the window. Alaska: the window is the hours the run
     processes, one per step, oldest first, and the cycles fetched are the earlier 3-hourly cycles
     those hours read (find_ak_hrrr_neighbors in core/time_handling.py). For InputForcings HRRR/AnA,
-    that is the cycle 6 to 8 hours before the first hour, at the hour valid 2 hours before each hour.
+    that is the cycle 6 to 8 hours before the last hour of a window of up to 3 hours, at the forecast
+    hour valid at each hour.
     """
 
     MODE = "AnA"
@@ -149,8 +150,7 @@ class HRRRAnADownloader(_HRRRBase):
 class HRRRExtAnADownloader(HRRRAnADownloader):
     """
     Downloader for the HRRR forecast hours an Alaska extended AnA run (InputForcings HRRR/ExtAnA)
-    reads: for each hour processed, the hour valid an hour earlier, from the cycle 6 to 8 hours
-    before that.
+    reads: for each hour processed, the forecast hour valid then, from the cycle 6 to 8 hours before it.
     """
 
     MODE = "ExtAnA"
