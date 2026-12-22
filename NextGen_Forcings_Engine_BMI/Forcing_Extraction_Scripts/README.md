@@ -15,6 +15,7 @@ There is one downloader class per source (model or observation product), in `sou
 | `sources/cfs.py` | `CFSv2Downloader` | none (global) |
 | `sources/era5.py` | `ERA5Downloader` (CDS API; needs cdsapi with a CDS key, xarray, netCDF4) | CONUS, Alaska, Hawaii, Puerto Rico, Guam |
 | `sources/hrrr.py` | `HRRRDownloader`, `HRRRAnADownloader`, `HRRRSubhourlyDownloader`, `HRRRSubhourlyAnADownloader` | CONUS, Alaska |
+| `sources/hrrr.py` | `HRRRExtAnADownloader` | Alaska |
 | `sources/rap.py` | `RAPDownloader`, `RAPAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico |
 | `sources/nam.py` | `NAMNestDownloader`, `NAMNestAnADownloader` | CONUS, Alaska, Hawaii, Puerto Rico |
 | `sources/hiresw.py` | `HiResWARWDownloader` | Hawaii, Puerto Rico, Guam |
@@ -112,7 +113,8 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **13** | Hawaii | NAM Nest Hawaii f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
 | **14** | Puerto Rico | NAM Nest Puerto Rico f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
 | **19** | Alaska | Alaska HRRR | `HRRRDownloader` |
-| **20** | Alaska | Alaska HRRR f01-f04 | `HRRRAnADownloader` |
+| **20** | Alaska | Alaska HRRR: from the 3-hourly cycle 6-8 hours before the run's last hour, the forecast hour valid at each hour processed (f04-f08); in a run of more than 3 hours, from the cycle 6-8 hours before each hour (f06-f08) | `HRRRAnADownloader` |
+| **22** | Alaska | Alaska HRRR: for each hour processed, the forecast hour valid then, from the 3-hourly cycle 6-8 hours before it (f06-f08) | `HRRRExtAnADownloader` |
 | **24** | CONUS | NBM CONUS f001 | `NBMAnADownloader` |
 | **26** | CONUS | HRRR 15-minute f01 | `HRRRSubhourlyAnADownloader` |
 | **supp1** | CONUS | MRMS Radar-Only QPE | `MRMSRadarOnlyDownloader` |
@@ -128,6 +130,8 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **supp14** | `Region` | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
+
+> **Alaska AnA downloaders** (`HRRRAnADownloader` and `HRRRExtAnADownloader` for Alaska) take as their window the hours the AnA run processes (`--lookback` hours ending before `start_time`), and fetch the forecast hours of the earlier 3-hourly cycles that `find_ak_hrrr_neighbors` reads for them. `forcing_extraction.py` sets that window from `RefcstBDateProc` and `LookBack` as the engine does.
 
 A configuration that names an engine product without an entry for its run mode (for example `ERA5` with `AnAFlag: 1`, or `AORC[Alaska]`, which has no published source) is rejected before anything is downloaded, with every such product listed. The exceptions are `CustomHourly` and `MRMSLiquidWaterFraction`, whose files are supplied locally: they are left out of the downloads, with an `INFO` message. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
 
@@ -178,7 +182,7 @@ A product name is a data source, followed by a variant where the source has seve
 | `InputForcings` | `NLDAS2` (1), `GFS` (3), `GFS/0p25` (9), `HRRR` (5 CONUS, 19 Alaska), `HRRR/AnA` (20), `HRRR/ExtAnA` (22), `RAP` (6), `CFSv2` (7), `HiResWARW` (8 Hawaii, 18 Puerto Rico), `CustomHourly` (10, then 11), `AORC` (12 CONUS, 21 Alaska), `NAMNest` (13 Hawaii, 14 Puerto Rico, 15 Alaska), `NAMNest/RadiationOnly` (16 Hawaii, 17 Puerto Rico), `ERA5` (23), `NBM` (24), `NDFD` (25), `HRRRSubhourly` (26), `NWMV3Retrospective` (27) |
 | `SuppPcp` | `MRMSRadarOnly` (1), `MRMSMultiSensor` (2 CONUS, 5 Puerto Rico, 6 Hawaii, 10 Alaska), `HiResWARW` (3 Hawaii, 4 Puerto Rico), `MRMSLiquidWaterFraction` (7), `NBM` (8 CONUS, 9 Alaska, 15 Puerto Rico), `StageIV` (11 Alaska, 12 CONUS), `MRMSPrecipFlag` (13), `MRMSPrecipRate` (14), `MRMSPrecipRate/SubhourlyCycling` (16) |
 
-The data source names are those of the downloaders above without their run mode (`AnA`; the `AnAFlag` selects it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders; the extraction works with these products throughout, and numbers are only read from configurations.
+The data source names are those of the downloaders above without their run mode (`AnA`, `ExtAnA`; the `AnAFlag` and the product select it). `InputForcings` 2 (NARR) and 4 (NAM CONUS nest) have no reader in the engine and no name. The regions, sources, variants and products are defined in `NextGen_Forcings_Engine/forcing_sources.py`, shared by the engine and the downloaders; the extraction works with these products throughout, and numbers are only read from configurations.
 
 Retrospective and reanalysis products (AORC, ERA5, NLDAS-2, NWM) are fetched for the hours of the run: from `RefcstBDateProc` to the end of its `ForecastInputHorizons`.
 

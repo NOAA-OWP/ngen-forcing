@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+import typing
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
 
 __all__ = [
     "HRRRDownloader",
     "HRRRAnADownloader",
+    "HRRRExtAnADownloader",
     "HRRRSubhourlyDownloader",
     "HRRRSubhourlyAnADownloader",
 ]
@@ -25,12 +28,21 @@ class HRRRDomain:
     suffix: str
     #: Hours between cycles.
     cycle_step: int
-    #: Forecast hours an AnA run reads from each cycle.
+    #: Forecast hours an AnA downloader fetches from each cycle in its window, except Alaska
+    #: HRRRAnADownloader, which fetches the hours of earlier cycles the engine reads.
     ana_hours: tuple[int, ...]
 
 
 CONUS = HRRRDomain("conus", "", 1, (1,))
+# Alaska's AnA hours are fetched only by HRRRSubhourlyAnADownloader, for an Alaska sub-hourly AnA
+# product the engine does not have yet.
 ALASKA = HRRRDomain("alaska", ".ak", 3, (1, 2, 3, 4))
+
+
+def alaska_cycle(time: datetime) -> datetime:
+    """The 3-hourly Alaska HRRR cycle the engine reads for ``time``: 6 to 8 hours before it."""
+    time = time.replace(minute=0, second=0, microsecond=0)
+    return time - timedelta(hours=time.hour % 3 + 6)
 
 
 class _HRRRBase(ForecastDownloader):
@@ -62,7 +74,12 @@ class _HRRRBase(ForecastDownloader):
 
     def build_file_url_and_name(self, d_start, forecast_hour, _):
         filename = f"hrrr.t{d_start.strftime('%H')}z.{self.product}f{forecast_hour:02d}{self.domain.suffix}.grib2"
-        url = os.path.join(self.base_url, f"hrrr.{d_start.strftime('%Y%m%d')}", self.domain.subdir, filename)
+        url = "/".join([
+            self.base_url.rstrip("/"),
+            f"hrrr.{d_start.strftime('%Y%m%d')}",
+            self.domain.subdir,
+            filename,
+        ])
         return url, filename
 
 
@@ -75,12 +92,79 @@ class HRRRDownloader(_HRRRBase):
 
 
 class HRRRAnADownloader(_HRRRBase):
-    """Downloader for the HRRR surface forecast hours an Analysis and Assimilation (AnA) run reads."""
+    """
+    Downloader for the HRRR surface forecast hours an Analysis and Assimilation (AnA) run reads.
+
+    CONUS: ``ana_hours`` of each cycle in the window. Alaska: the window is the hours the run
+    processes, one per step, oldest first, and the cycles fetched are the earlier 3-hourly cycles
+    those hours read (find_ak_hrrr_neighbors in core/time_handling.py). For InputForcings HRRR/AnA,
+    that is the forecast hour valid at each hour, from the cycle 6 to 8 hours before the last hour of
+    a window of up to 3 hours, or before each hour of a longer one.
+    """
 
     MODE = "AnA"
 
-    def get_download_targets(self, _):
+    @classmethod
+    def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
+        if region is Region.ALASKA:
+            # Match a standard 3-hour Alaska AnA window (no forecast lagback).
+            return 3, cls.default_cleanback, 0
+        return super().window_defaults(region)
+
+    def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+        """Yield ``(cycle, forecast_hour)`` pairs matching the NCAR deck."""
+        if len(hours) <= 3:
+            cycle = alaska_cycle(hours[-1])
+            for hour in hours:
+                yield cycle, (hour - cycle) // timedelta(hours=1)
+        else:
+            for hour in hours:
+                cycle = alaska_cycle(hour)
+                yield cycle, (hour - cycle) // timedelta(hours=1)
+
+    def _alaska_targets(self) -> dict[datetime, list[int]]:
+        hours = [d for _, d in super()._window()]
+        targets: dict[datetime, set[int]] = {}
+        for cycle, fh in (self._alaska_reads(hours) if hours else ()):
+            targets.setdefault(cycle, set()).add(fh)
+        return {cycle: sorted(found) for cycle, found in sorted(targets.items())}
+
+    def _window(self) -> typing.Iterator[tuple[int, datetime]]:
+        if self.region is not Region.ALASKA:
+            yield from super()._window()
+            return
+        for cycle in self._alaska_targets():
+            yield (self.start_time - cycle) // timedelta(hours=1), cycle
+
+    def _protected_cycles(self) -> typing.Iterator[datetime]:
+        if self.region is Region.ALASKA:
+            yield from self._alaska_targets()
+        yield from super()._protected_cycles()
+
+    def get_download_targets(self, d_start):
+        if self.region is Region.ALASKA:
+            return self._alaska_targets().get(d_start, [])
         return list(self.domain.ana_hours)
+
+
+class HRRRExtAnADownloader(HRRRAnADownloader):
+    """
+    Downloader for the HRRR forecast hours an Alaska extended AnA run (InputForcings HRRR/ExtAnA)
+    reads: for each hour processed, the forecast hour valid then, from the cycle 6 to 8 hours before it.
+    """
+
+    MODE = "ExtAnA"
+    REGIONS = {Region.ALASKA: ALASKA}
+
+    @classmethod
+    def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
+        # Default to a 28-hour Alaska extended AnA window (no forecast lagback).
+        return 28, cls.default_cleanback, 0
+
+    def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+        for hour in hours:
+            cycle = alaska_cycle(hour)
+            yield cycle, (hour - cycle) // timedelta(hours=1)
 
 
 class _HRRRSubhourlyBase(_HRRRBase):

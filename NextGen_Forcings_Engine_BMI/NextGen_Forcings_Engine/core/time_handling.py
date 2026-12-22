@@ -832,63 +832,42 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
 
     if config_options.ana_flag:
     # Alaska normal AnA lookback BMI setup
-        if(config_options.input_forcings[0] ==20):
-            current_hrrr_cycle = config_options.b_date_proc
-            if(current_hrrr_cycle.hour in [0,1,2]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,18)
-            elif(current_hrrr_cycle.hour in [3,4,5]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,21)
-            elif(current_hrrr_cycle.hour in [6,7,8]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,0)
-            elif(current_hrrr_cycle.hour in [9,10,11]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,3)
-            elif(current_hrrr_cycle.hour in [12,13,14]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,6)
-            elif(current_hrrr_cycle.hour in [15,16,17]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,9)
-            elif(current_hrrr_cycle.hour in [18,19,20]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,12)
-            elif(current_hrrr_cycle.hour in [21,22,23]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,15)
-
-            shift = current_hrrr_cycle.hour % 3
-            if shift == 0:
-                current_hrrr_hour = int(4 + (config_options.future_time/3600)-1)
-            elif shift == 1:
-                current_hrrr_hour = int(5 + (config_options.future_time/3600)-1)
-            else:
-                current_hrrr_hour = int(6 + (config_options.future_time/3600)-1)
+        if config_options.input_forcings[0] == 20:
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
+            valid_time = (
+                config_options.b_date_proc
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
+            ).replace(minute=0, second=0, microsecond=0)
+            # A window of up to 3 steps reads one 3-hourly cycle, 6-8h before its last hour (the AnA
+            # reference hour, 0h). In a longer one, each hour reads the cycle 6-8h before it, as in the
+            # extended AnA. HRRRAnADownloader (Forcing_Extraction_Scripts/sources/hrrr.py) does the same.
+            ref_hour = valid_time
+            if config_options.nFcsts <= 3:
+                ref_hour = (
+                    config_options.b_date_proc
+                    + datetime.timedelta(minutes=(config_options.nFcsts - 1) * config_options.fcst_freq)
+                ).replace(minute=0, second=0, microsecond=0)
+            current_hrrr_cycle = ref_hour - datetime.timedelta(
+                hours=(ref_hour.hour % 3) + 6
+            )
+            current_hrrr_hour = int(
+                (valid_time - current_hrrr_cycle).total_seconds() // 3600
+            )
 
         # Alaska extended AnA lookback BMI setup
-        elif(config_options.input_forcings[0] ==22):
-            current_hrrr_cycle = config_options.b_date_proc + pd.TimedeltaIndex(np.array([config_options.future_time-7200],dtype=float),'s')[0]
-            if(current_hrrr_cycle.hour in [0,1,2]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,18)
-            elif(current_hrrr_cycle.hour in [3,4,5]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,21)
-            elif(current_hrrr_cycle.hour in [6,7,8]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,0)
-            elif(current_hrrr_cycle.hour in [9,10,11]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,3)
-            elif(current_hrrr_cycle.hour in [12,13,14]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,6)
-            elif(current_hrrr_cycle.hour in [15,16,17]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,9)
-            elif(current_hrrr_cycle.hour in [18,19,20]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,12)
-            elif(current_hrrr_cycle.hour in [21,22,23]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,15)
-
-            if(current_hrrr_cycle.hour in [0,3,6,9,12,15,18,21]):
-                current_hrrr_hour = int(6)
-            elif(current_hrrr_cycle.hour in [1,4,7,10,13,16,19,22]):
-                current_hrrr_hour = int(7)
-            elif(current_hrrr_cycle.hour in [2,5,8,11,14,17,20,23]):
-                current_hrrr_hour = int(8)
+        elif config_options.input_forcings[0] == 22:
+            # Pick the covering 3-hourly cycle (6-8h prior) per valid hour (yields f06-f08).
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
+            valid_time = (
+                config_options.b_date_proc
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
+            ).replace(minute=0, second=0, microsecond=0)
+            current_hrrr_cycle = valid_time - datetime.timedelta(
+                hours=(valid_time.hour % 3) + 6
+            )
+            current_hrrr_hour = int(
+                (valid_time - current_hrrr_cycle).total_seconds() // 3600
+            )
 
         #if shift == 0:
         #    current_hrrr_cycle -= datetime.timedelta(hours=6)

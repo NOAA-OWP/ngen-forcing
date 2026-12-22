@@ -83,6 +83,10 @@ class ForcingExtractionConfig:
     check_file_availability: int = 0
     #: Region of interest, or None if the configuration names none.
     region: typing.Optional[Region] = None
+    #: Minutes between output steps, between forecast cycles, and forecast cycle offset.
+    output_freq: int = 60
+    fcst_freq: int = 60
+    fcst_shift: int = 0
     #: NWM_Geogrid, whose domain is the region of NWM input.
     nwm_geogrid: typing.Optional[str] = None
     #: InputMandatory and SuppPcpMandatory, one value per product: 1 where the engine stops without the
@@ -129,6 +133,9 @@ class ForcingExtractionConfig:
             download_attempt_interval=int(data.get("download_attempt_interval", 10)),
             check_file_availability=int(data.get("check_file_availability", 0)),
             region=region,
+            output_freq=int(data.get("OutputFrequency", 60)),
+            fcst_freq=int(data.get("ForecastFrequency", 60)),
+            fcst_shift=int(data.get("ForecastShift", 0)),
             nwm_geogrid=data.get("NWM_Geogrid"),
             input_mandatory=_flags(data.get("InputMandatory")),
             supp_precip_mandatory=_flags(data.get("SuppPcpMandatory")),
