@@ -113,7 +113,7 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **13** | Hawaii | NAM Nest Hawaii f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
 | **14** | Puerto Rico | NAM Nest Puerto Rico f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
 | **19** | Alaska | Alaska HRRR | `HRRRDownloader` |
-| **20** | Alaska | Alaska HRRR: from the 3-hourly cycle 6-8 hours before the run's last hour, the forecast hour valid at each hour processed (f04-f08) | `HRRRAnADownloader` |
+| **20** | Alaska | Alaska HRRR: from the 3-hourly cycle 6-8 hours before the run's last hour, the forecast hour valid at each hour processed (f04-f08); in a run of more than 3 hours, from the cycle 6-8 hours before each hour (f06-f08) | `HRRRAnADownloader` |
 | **22** | Alaska | Alaska HRRR: for each hour processed, the forecast hour valid then, from the 3-hourly cycle 6-8 hours before it (f06-f08) | `HRRRExtAnADownloader` |
 | **24** | CONUS | NBM CONUS f001 | `NBMAnADownloader` |
 | **26** | CONUS | HRRR 15-minute f01 | `HRRRSubhourlyAnADownloader` |

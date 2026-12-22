@@ -915,11 +915,15 @@ def alaska_downloads(cfg, tmp_path):
     return found
 
 
-@pytest.mark.parametrize("forcing,look_back", [("HRRR/AnA", 180), ("HRRR/ExtAnA", 1440), ("HRRR/ExtAnA", 1680)])
+@pytest.mark.parametrize("forcing,look_back", [
+    ("HRRR/AnA", 180), ("HRRR/ExtAnA", 1440), ("HRRR/ExtAnA", 1680),  # shipped configurations
+    ("HRRR/AnA", 120), ("HRRR/AnA", 240), ("HRRR/AnA", 1680),
+])
+@pytest.mark.parametrize("minute", [0, 30])
 @pytest.mark.parametrize("hour", range(24))
-def test_alaska_ana_downloads_what_the_engine_reads(time_handling, forcing, look_back, hour, tmp_path):
+def test_alaska_ana_downloads_what_the_engine_reads(time_handling, forcing, look_back, hour, minute, tmp_path):
     cfg = config(input_forcings=[forcing], look_back=look_back,
-                 **{**ALASKA_ANA, "b_date_proc": dt.datetime(2023, 9, 27, hour)})
+                 **{**ALASKA_ANA, "b_date_proc": dt.datetime(2023, 9, 27, hour, minute)})
     reads = engine_alaska_reads(time_handling, cfg)
     begin, steps = fe.engine_ana_steps(cfg)
     assert [cycle + dt.timedelta(hours=f) for cycle, f in reads] == [begin + dt.timedelta(hours=h) for h in range(steps)]
