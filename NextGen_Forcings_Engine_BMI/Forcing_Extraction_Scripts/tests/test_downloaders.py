@@ -11,17 +11,18 @@ import gzip
 import logging
 import os
 import sys
-from pathlib import Path
 
 import pytest
 
 import forcing_extraction as fe
+from conftest import SHIPPED_CONFIGS, config_id
 from config_models import ForcingExtractionConfig
 from Forcing_Extraction_Scripts import forecast_download_base as fdb
 from Forcing_Extraction_Scripts import download, probe_sources
 from Forcing_Extraction_Scripts import sources as src
 from Forcing_Extraction_Scripts.forecast_download_base import Region
 from Forcing_Extraction_Scripts.sources import hiresw, nam
+from NextGen_Forcings_Engine.forcing_sources import find_product
 
 #: Yesterday's 12Z cycle: recent enough that a 404 is retried rather than treated as archived.
 CYCLE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).replace(
@@ -37,7 +38,6 @@ def http_date(when):
     return email.utils.format_datetime(when.replace(tzinfo=dt.timezone.utc), usegmt=True)
 
 
-CONFIG_DIR = Path(fe.__file__).resolve().parent / "BMI_NextGen_Configs"
 
 
 def make(source, out_dir, start=CYCLE + dt.timedelta(hours=1), **overrides):
@@ -77,8 +77,7 @@ MRMS_URL = (f"https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_P
 
 # ----------------------------------------------------------------------------- registry and configs
 
-REGISTERED = sorted(set(fe.FORCING_SRC.values()) | set(fe.FORCING_ANA_SRC.values()) | set(fe.STAGE4_MRMS_SRC.values()),
-                    key=probe_sources.source_label)
+REGISTERED = sorted(probe_sources.registrations(), key=probe_sources.source_label)
 
 
 @pytest.mark.parametrize("source", src.all_sources(), ids=probe_sources.source_label)
@@ -93,6 +92,14 @@ def test_every_source_constructs_in_every_region(source, tmp_path):
 def test_registered_source_covers_its_region(source):
     cls, region = source
     assert cls in src.DOWNLOADERS and region in cls.REGIONS
+
+
+def test_registrations_name_the_products():
+    regs = probe_sources.registrations()
+    assert regs[(src.HRRRDownloader, Region.ALASKA)] == [
+        "forecast HRRR[Alaska] (InputForcings 19)", "AnA HRRR[Alaska] (InputForcings 19)"]
+    assert "second directory of StageIV[CONUS] (SuppPcp 12)" in regs[(src.MRMSMultiSensorDownloader, Region.CONUS)]
+    assert "AnA MRMSPrecipFlag (SuppPcp 13)" in regs[(src.MRMSPrecipFlagDownloader, Region.GUAM)]
 
 
 def test_every_downloader_class_is_registered_somewhere():
@@ -123,7 +130,9 @@ def test_global_sources_take_region_none(tmp_path):
 
 
 def test_only_global_sources_cover_a_single_region():
-    assert all(len(cls.REGIONS) > 1 for cls in src.DOWNLOADERS if None not in cls.REGIONS)
+    single = {cls for cls in src.DOWNLOADERS if None not in cls.REGIONS and len(cls.REGIONS) == 1}
+    # AORC and NLDAS-2 are published for CONUS only.
+    assert single == {src.AORCDownloader, src.NLDAS2Downloader}
 
 
 def test_cli_takes_no_region_for_a_global_source(tmp_path):
@@ -163,14 +172,20 @@ def test_parse_source():
         src.parse_source("ECMWF")
 
 
-SHIPPED_CONFIGS = sorted(CONFIG_DIR.glob("**/config.yml"))
 
 
-@pytest.mark.parametrize("path", SHIPPED_CONFIGS, ids=lambda p: str(p.relative_to(CONFIG_DIR).parent))
+@pytest.mark.parametrize("path", SHIPPED_CONFIGS, ids=config_id)
 def test_shipped_config_builds_downloaders(path, tmp_path):
     cfg = ForcingExtractionConfig.from_yaml_file(path)
-    if cfg.ana_flag == 1:
-        fe.validate(cfg)
+    fe.validate(cfg)
+    if find_product("InputForcings", "AORC[Alaska]") in cfg.input_forcings:
+        with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
+            fe.build_jobs(cfg)
+        return
+    if find_product("InputForcings", "HRRR/ExtAnA") in cfg.input_forcings:  # no downloader for it yet
+        with pytest.raises(ValueError, match=r"HRRR/ExtAnA\[Alaska\] \(InputForcings 22\) has no source to download it from"):
+            fe.build_jobs(cfg)
+        return
     for job in fe.build_jobs(cfg):
         job.out_dir = str(tmp_path)
         downloader = fe.make_downloader(cfg, job)
@@ -465,7 +480,7 @@ def test_no_matching_cycle_warns(server, tmp_path, caplog):
 def test_cli_main_exit_status(server, tmp_path, monkeypatch):
     cls = src.HRRRAnADownloader
     argv = ["prog", str(tmp_path), START_ARG, "--region", "CONUS", "--lookBackHours", "1", "--lagBackHours", "0",
-            "--max_download_attempts", "1", "--inputforcing", "supp12"]
+            "--max_download_attempts", "1"]
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit) as exc:
         cls.cli_main()
@@ -573,7 +588,7 @@ def test_ndfd_rejects_issuance_from_another_cycle(server, tmp_path):
 # ----------------------------------------------------------------------------- orchestrator
 
 def test_stage4_options_also_fetch_mrms():
-    jobs = fe.build_jobs(config(supp_precip_forcings=[12], supp_precip_dirs=["/s4", "/mrms"]))
+    jobs = fe.build_jobs(config(supp_precip_forcings=["StageIV[CONUS]"], supp_precip_dirs=["/s4", "/mrms"]))
     assert [(j.downloader, j.region, j.out_dir, j.local_layout) for j in jobs] == [
         (src.StageIVDownloader, Region.CONUS, "/s4", None),
         (src.MRMSMultiSensorDownloader, Region.CONUS, "/mrms", src.MRMSMultiSensorDownloader.LAYOUT_STAGE4_BLEND),
@@ -582,7 +597,8 @@ def test_stage4_options_also_fetch_mrms():
 
 
 def test_job_region_and_layout_reach_the_downloader(tmp_path):
-    cfg = config(supp_precip_forcings=[11], supp_precip_dirs=[str(tmp_path / "s4"), str(tmp_path / "mrms")])
+    cfg = config(supp_precip_forcings=["StageIV[Alaska]"],
+                 supp_precip_dirs=[str(tmp_path / "s4"), str(tmp_path / "mrms")])
     stage4, mrms = (fe.make_downloader(cfg, job) for job in fe.build_jobs(cfg))
     assert isinstance(stage4, src.StageIVDownloader) and stage4.region is Region.ALASKA
     assert isinstance(mrms, src.MRMSMultiSensorDownloader) and mrms.region is Region.ALASKA
@@ -590,35 +606,89 @@ def test_job_region_and_layout_reach_the_downloader(tmp_path):
 
 
 def test_same_source_is_registered_for_several_regions():
-    assert fe.FORCING_SRC[5] == (src.HRRRDownloader, Region.CONUS)
-    assert fe.FORCING_SRC[19] == (src.HRRRDownloader, Region.ALASKA)
-    assert fe.FORCING_ANA_SRC["supp6"] == (src.MRMSMultiSensorDownloader, Region.HAWAII)
+    hrrr = {find_product("InputForcings", "HRRR[CONUS]"), find_product("InputForcings", "HRRR[Alaska]")}
+    assert hrrr <= set(fe.FORECAST_PRODUCTS)
+    assert src.downloader_for(find_product("InputForcings", "HRRR[Alaska]"), False) is src.HRRRDownloader
+    mrms = {find_product("SuppPcp", "MRMSMultiSensor[CONUS]"), find_product("SuppPcp", "MRMSMultiSensor[Hawaii]")}
+    assert mrms <= set(fe.ANA_PRODUCTS)
+
+
+@pytest.mark.parametrize("key,name,ana,expected", [
+    # key              name                               ana    expected downloader
+    ("InputForcings",  "HRRR[CONUS]",                     False, "HRRRDownloader"),
+    ("InputForcings",  "HRRR[CONUS]",                     True,  "HRRRAnADownloader"),
+    ("InputForcings",  "HRRR[Alaska]",                    True,  "HRRRDownloader"),           # Alaska's AnA product is HRRR/AnA
+    ("InputForcings",  "HRRR/AnA",                        True,  "HRRRAnADownloader"),
+    ("InputForcings",  "HRRR/ExtAnA",                     True,  None),
+    ("InputForcings",  "NAMNest/RadiationOnly[Hawaii]",   False, "NAMNestDownloader"),        # radiation only reads the NAM nest
+    ("SuppPcp",        "NBM[Puerto Rico]",                True,  "NBMAnADownloader"),
+    ("SuppPcp",        "MRMSPrecipRate/SubhourlyCycling", True,  "MRMSPrecipRateDownloader"),
+    ("InputForcings",  "AORC[Alaska]",                    False, None),                       # no Alaska AORC
+    ("SuppPcp",        "MRMSLiquidWaterFraction",         True,  None),                       # no liquid water fraction source
+])
+def test_downloader_for_follows_the_names(key, name, ana, expected):
+    found = src.downloader_for(find_product(key, name), ana)
+    assert (found.__name__ if found else None) == expected
 
 
 def test_subhourly_mrms_adds_dated_hourly_mrms():
-    jobs = fe.build_jobs(config(supp_precip_forcings=[16], supp_precip_dirs=["/m"]))
-    assert [(j.forcing, j.out_dir, j.local_layout) for j in jobs] == [
-        ("supp16", "/m/MRMS_SubHourly", None),
-        ("supp2", "/m/MRMS_Hourly", src.MRMSMultiSensorDownloader.LAYOUT_DATED),
+    jobs = fe.build_jobs(config(supp_precip_forcings=["MRMSPrecipRate/SubhourlyCycling"], supp_precip_dirs=["/m"]))
+    assert [(str(j.product), j.out_dir, j.local_layout) for j in jobs] == [
+        ("MRMSPrecipRate/SubhourlyCycling[CONUS]", "/m/MRMS_SubHourly", None),
+        ("MRMSMultiSensor[CONUS]", "/m/MRMS_Hourly", src.MRMSMultiSensorDownloader.LAYOUT_DATED),
     ]
 
 
 def test_ana_window_shift_comes_from_the_source(tmp_path):
-    cfg = config(input_forcings=[5], input_force_dirs=[str(tmp_path)],
-                 supp_precip_forcings=[2], supp_precip_dirs=[str(tmp_path)])
+    cfg = config(input_forcings=["HRRR[CONUS]"], input_force_dirs=[str(tmp_path)],
+                 supp_precip_forcings=["MRMSMultiSensor[CONUS]"], supp_precip_dirs=[str(tmp_path)])
     hrrr, mrms = (fe.make_downloader(cfg, job) for job in fe.build_jobs(cfg))
     assert hrrr.start_time == CYCLE + dt.timedelta(hours=1)
     assert mrms.start_time == CYCLE + dt.timedelta(hours=2)
 
 
-def test_unregistered_forcing_is_logged(caplog):
-    jobs = fe.build_jobs(config(input_forcings=[22], input_force_dirs=["/x"]))
-    assert jobs == []
-    assert "No downloader is registered for forcing 22" in caplog.text
+def test_product_of_the_other_mode_is_rejected():
+    with pytest.raises(ValueError, match=r"ERA5 \(InputForcings 23\) is downloaded only in forecast runs, and AnAFlag is 1"):
+        fe.build_jobs(config(input_forcings=["ERA5"], input_force_dirs=["/x"]))
+
+
+@pytest.mark.parametrize("ana_flag", [0, 1])
+def test_product_without_a_source_is_rejected(ana_flag):
+    with pytest.raises(ValueError, match=r"AORC\[Alaska\] \(InputForcings 21\) has no source to download it from"):
+        fe.build_jobs(config(ana_flag=ana_flag, input_forcings=["AORC[Alaska]"], input_force_dirs=["/x"]))
+
+
+def test_locally_supplied_products_are_left_out(caplog):
+    caplog.set_level(logging.INFO)
+    cfg = config(ana_flag=0, input_forcings=["GFS", "CustomHourly", "CustomHourly"], input_force_dirs=["/g", "/c1", "/c2"],
+                 supp_precip_forcings=["MRMSLiquidWaterFraction"], supp_precip_dirs=["/lwf"])
+    assert [str(job.product) for job in fe.build_jobs(cfg)] == ["GFS"]
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("INFO", "CustomHourly (InputForcings 10) is not downloaded; its files are supplied locally, in /c1."),
+        ("INFO", "CustomHourly (InputForcings 11) is not downloaded; its files are supplied locally, in /c2."),
+        ("INFO", "MRMSLiquidWaterFraction (SuppPcp 7) is not downloaded; its files are supplied locally, in /lwf."),
+    ]
+
+
+def test_stage4_without_a_second_directory_is_rejected():
+    with pytest.raises(ValueError, match=r"needs a second SuppPcpDirectories entry"):
+        fe.build_jobs(config(supp_precip_forcings=["StageIV[CONUS]"], supp_precip_dirs=["/s4"]))
+
+
+def test_every_problem_is_reported():
+    cfg = config(input_forcings=["ERA5", "HRRR[CONUS]", "AORC[Alaska]"], input_force_dirs=["/a", "/b", "/c"],
+                 supp_precip_forcings=["MRMSPrecipRate"], supp_precip_dirs=["/s"])
+    with pytest.raises(ValueError) as caught:
+        fe.build_jobs(cfg)
+    assert str(caught.value).splitlines()[1:] == [
+        "  ERA5 (InputForcings 23) is downloaded only in forecast runs, and AnAFlag is 1.",
+        "  AORC[Alaska] (InputForcings 21) has no source to download it from.",
+        "  SuppPcp MRMSPrecipRate is not tied to a region and the configuration has no Region.",
+    ]
 
 
 def test_forecast_horizon_is_passed_as_cap(tmp_path):
-    cfg = config(ana_flag=0, input_forcings=[3], input_force_dirs=[str(tmp_path)], fcst_input_horizons=[14400])
+    cfg = config(ana_flag=0, input_forcings=["GFS"], input_force_dirs=[str(tmp_path)], fcst_input_horizons=[14400])
     (job,) = fe.build_jobs(cfg)
     assert fe.make_downloader(cfg, job).max_forecast_hour == 240
 
@@ -629,9 +699,113 @@ def test_validate_rejects_bad_configs(kw, match):
         fe.validate(config(**kw))
 
 
-def test_supp_dirs_must_match_supp_ids():
+def test_supp_dirs_must_match_supp_pcp():
     with pytest.raises(ValueError, match="SuppPcpDirectories"):
-        fe.build_jobs(config(supp_precip_forcings=[1, 6], supp_precip_dirs=["/only-one"]))
+        fe.build_jobs(config(supp_precip_forcings=["MRMSRadarOnly", "MRMSMultiSensor[Hawaii]"],
+                             supp_precip_dirs=["/only-one"]))
+
+
+# ----------------------------------------------------------------------------- InputMandatory and SuppPcpMandatory
+
+def test_optional_product_downloads_the_files_it_can(server, tmp_path, caplog):
+    downloader = make(HRRR_ANA, tmp_path, lookback_hours=2, mandatory=False)
+    (_, missing, _), (_, present, path) = files(downloader)
+    server.add(present)
+    assert downloader.run() is False
+    assert os.path.isfile(path)
+    assert [f.split(" after ")[0] for f in downloader.failures] == [f"Failed to download {missing}"]
+    assert any(r.levelname == "WARNING" and missing in r.message for r in caplog.records)
+
+
+def test_mandatory_product_stops_at_a_failed_file(server, tmp_path):
+    downloader = make(HRRR_ANA, tmp_path, lookback_hours=2)
+    (_, missing, _), (_, present, path) = files(downloader)
+    server.add(present)
+    with pytest.raises(fdb.DownloadError, match=missing):
+        downloader.run()
+    assert not os.path.exists(path)
+
+
+def test_retired_optional_product_is_reported_without_raising(server, tmp_path):
+    downloader = make(NAM_AK, tmp_path, start=dt.datetime(2026, 11, 10, 13), mandatory=False)
+    assert downloader.run() is False
+    assert "retired on 2026-11-03" in downloader.failures[0] and server.gets == []
+
+
+def mandatory_config(tmp_path, input_mandatory, supp_mandatory, **kw):
+    return config(input_forcings=["HRRR[CONUS]"], input_force_dirs=[str(tmp_path / "hrrr")],
+                  input_mandatory=input_mandatory, supp_precip_forcings=["MRMSMultiSensor[CONUS]"],
+                  supp_precip_dirs=[str(tmp_path / "mrms")], supp_precip_mandatory=supp_mandatory,
+                  max_download_attempts=1, download_attempt_interval=0, **kw)
+
+
+def job_files(cfg):
+    return [files(fe.make_downloader(cfg, job)) for job in fe.build_jobs(cfg)]
+
+
+def test_optional_product_failure_is_a_warning(server, tmp_path, caplog):
+    cfg = mandatory_config(tmp_path, [1], [0])
+    hrrr, mrms = job_files(cfg)
+    for _, url, _ in hrrr:
+        server.add(url)
+    fe.retrieve_forcing(cfg)
+    assert all(os.path.isfile(path) for _, _, path in hrrr)
+    assert "MRMSMultiSensor[CONUS] is not mandatory" in caplog.text
+
+
+def test_mandatory_product_failure_ends_the_run_after_the_others(server, tmp_path):
+    cfg = mandatory_config(tmp_path, [1], [1])
+    hrrr, mrms = job_files(cfg)
+    for _, url, _ in mrms:
+        server.add(url, gzip.compress(b"GRIB\x00\x00\x00\x02payload"))
+    with pytest.raises(fdb.DownloadError, match=r"Mandatory products are incomplete:\n  HRRR\[CONUS\] \(HRRRAnA\[CONUS\]\)"):
+        fe.retrieve_forcing(cfg)
+    assert all(os.path.isfile(path) for _, _, path in mrms)
+
+
+@pytest.mark.parametrize("supp_mandatory,fails", [([0], False), ([1], True)])
+def test_availability_check_follows_the_flags(server, tmp_path, supp_mandatory, fails):
+    cfg = mandatory_config(tmp_path, [1], supp_mandatory, check_file_availability=1)
+    hrrr, _ = job_files(cfg)
+    for _, url, _ in hrrr:
+        server.add(url)
+    if fails:
+        with pytest.raises(fdb.DownloadError, match="MRMSMultiSensor.*files are missing upstream"):
+            fe.retrieve_forcing(cfg)
+    else:
+        fe.retrieve_forcing(cfg)
+
+
+def test_missing_flags_mean_mandatory():
+    (job,) = fe.build_jobs(config(input_forcings=["HRRR[CONUS]"], input_force_dirs=["/h"]))
+    assert job.mandatory
+
+
+@pytest.mark.parametrize("supp,dirs", [
+    # supp                                dirs
+    (["StageIV[CONUS]"],                  ["/s4", "/mrms"]),
+    (["MRMSPrecipRate/SubhourlyCycling"], ["/m"]),
+])
+def test_paired_downloads_share_their_flag(supp, dirs):
+    jobs = fe.build_jobs(config(supp_precip_forcings=supp, supp_precip_dirs=dirs, supp_precip_mandatory=[0]))
+    assert len(jobs) == 2 and not any(job.mandatory for job in jobs)
+
+
+def test_flags_reach_the_downloader():
+    cfg = config(input_forcings=["HRRR[CONUS]", "RAP[CONUS]"], input_force_dirs=["/h", "/r"], input_mandatory=[0, 1])
+    assert [fe.make_downloader(cfg, job).mandatory for job in fe.build_jobs(cfg)] == [False, True]
+
+
+@pytest.mark.parametrize("kw,match", [
+    # kw                                                                           match
+    ({"input_forcings": ["GFS"], "input_mandatory": [1, 1]},                      "InputMandatory must have one value per product, got 2 for 1"),
+    ({"input_forcings": ["GFS"], "input_mandatory": [2]},                         r"InputMandatory values must be 0 or 1, got \[2\]"),
+    ({"supp_precip_forcings": ["MRMSRadarOnly"], "supp_precip_mandatory": []},    "SuppPcpMandatory must have one value per product, got 0 for 1"),
+    ({"supp_precip_forcings": ["MRMSRadarOnly"], "supp_precip_mandatory": ["0"]}, r"SuppPcpMandatory values must be 0 or 1, got \['0'\]"),
+])
+def test_validate_rejects_bad_flags(kw, match):
+    with pytest.raises(ValueError, match=match):
+        fe.validate(config(**kw))
 
 
 # ----------------------------------------------------------------------------- retired products
@@ -692,3 +866,64 @@ def test_polite_session_spaces_requests_to_rate_limited_hosts(monkeypatch):
 def test_probe_picks_last_cycles_before_retirement(tmp_path):
     cycle = probe_sources.pick_cycle(NAM_AK, dt.datetime(2026, 11, 10, 12), 26, str(tmp_path))
     assert cycle == nam.RETIRED_AFTER
+
+
+# ----------------------------------------------------------------------------- products without a region
+
+def test_precip_flag_is_stored_as_the_engine_reads_it(tmp_path):
+    (_, url, path), = files(make((src.MRMSPrecipFlagDownloader, Region.HAWAII), tmp_path))
+    assert url == (f"https://noaa-mrms-pds.s3.amazonaws.com/HAWAII/PrecipFlag_00.00/{DAY}/"
+                   f"MRMS_PrecipFlag_00.00_{DAY}-120000.grib2.gz")
+    # find_hourly_mrms_precip_flag: <dir>/PrecipFlag_00.00_YYYYMMDD-HH0000.grib2.gz
+    assert rel(path, tmp_path) == f"PrecipFlag_00.00_{DAY}-120000.grib2.gz"
+
+
+def test_precip_rate_is_stored_as_the_engine_reads_it(tmp_path):
+    found = files(make((src.MRMSPrecipRateDownloader, Region.CONUS), tmp_path))
+    # find_custom_freq_neighbors: <dir>/YYYYMMDD/MRMS_PrecipRate_00.00_YYYYMMDD-HHMMSS.grib2.gz
+    assert rel(found[1][2], tmp_path) == f"{DAY}/MRMS_PrecipRate_00.00_{DAY}-120200.grib2.gz"
+
+
+@pytest.mark.parametrize("supp,downloader", [
+    # supp             downloader
+    ("MRMSPrecipFlag", src.MRMSPrecipFlagDownloader),
+    ("MRMSPrecipRate", src.MRMSPrecipRateDownloader),
+])
+def test_product_without_a_region_is_fetched_for_the_configured_region(supp, downloader):
+    (job,) = fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"], region="Puerto Rico"))
+    assert (job.downloader, job.region) == (downloader, Region.PUERTO_RICO)
+    with pytest.raises(ValueError, match=f"SuppPcp {supp} is not tied to a region "
+                                         "and the configuration has no Region"):
+        fe.build_jobs(config(supp_precip_forcings=[supp], supp_precip_dirs=["/s"]))
+
+
+@pytest.mark.parametrize("geogrid,region,expected", [
+    # geogrid                     region     expected
+    ("domain/geo_em_HI.nc",       None,      Region.HAWAII),
+    ("domain/geo_em_CONUS.nc",    "CONUS",   Region.CONUS),
+    (None,                        "Alaska",  Region.ALASKA),
+])
+def test_nwm_region_follows_its_geogrid(geogrid, region, expected):
+    cfg = config(ana_flag=0, input_forcings=["NWMV3Retrospective"], input_force_dirs=["/n"], nwm_geogrid=geogrid,
+                 region=region)
+    (job,) = fe.build_jobs(cfg)
+    assert (job.downloader, job.region) == (src.NWMV3RetrospectiveDownloader, expected)
+
+
+def test_nwm_geogrid_must_agree_with_region():
+    with pytest.raises(ValueError, match="NWM_Geogrid 'geo_em_AK.nc' is for Alaska, not the configured Region CONUS"):
+        fe.build_jobs(config(ana_flag=0, input_forcings=["NWMV3Retrospective"], input_force_dirs=["/n"],
+                             nwm_geogrid="geo_em_AK.nc", region="CONUS"))
+
+
+@pytest.mark.parametrize("key,value,downloader,region", [
+    # key              value                     downloader               region
+    ("InputForcings",  "GFS/0p25",               src.GFSDownloader,       None),
+    ("SuppPcp",        "HiResWARW[Hawaii]",      src.HiResWARWDownloader, Region.HAWAII),
+    ("SuppPcp",        "HiResWARW[Puerto Rico]", src.HiResWARWDownloader, Region.PUERTO_RICO),
+])
+def test_forecast_registrations(key, value, downloader, region):
+    kw = ({"input_forcings": [value], "input_force_dirs": ["/x"]} if key == "InputForcings"
+          else {"supp_precip_forcings": [value], "supp_precip_dirs": ["/x"]})
+    (job,) = fe.build_jobs(config(ana_flag=0, **kw))
+    assert (job.downloader, job.region) == (downloader, region)

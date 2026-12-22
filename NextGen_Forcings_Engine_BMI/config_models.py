@@ -7,6 +7,14 @@ import typing
 import yaml
 import datetime
 
+from NextGen_Forcings_Engine.forcing_sources import (
+    ForcingKey,
+    ForcingProduct,
+    Region,
+    config_region,
+    resolve_products,
+)
+
 
 @dataclasses.dataclass
 class ConfigOptionsSubset:
@@ -61,8 +69,9 @@ class ForcingExtractionConfig:
     """Strongly typed configuration options for operational forcing extraction."""
 
     b_date_proc: datetime.datetime
-    input_forcings: list[typing.Any]
-    supp_precip_forcings: list[typing.Any]
+    #: Products, given as numbers or names and resolved for the region when the configuration is made.
+    input_forcings: list[ForcingProduct]
+    supp_precip_forcings: list[ForcingProduct]
     input_force_dirs: list[str]
     supp_precip_dirs: typing.Optional[list[str]]
     fcst_input_horizons: list[int]
@@ -72,6 +81,20 @@ class ForcingExtractionConfig:
     max_download_attempts: int = 10
     download_attempt_interval: int = 10
     check_file_availability: int = 0
+    #: Region of interest, or None if the configuration names none.
+    region: typing.Optional[Region] = None
+    #: NWM_Geogrid, whose domain is the region of NWM input.
+    nwm_geogrid: typing.Optional[str] = None
+    #: InputMandatory and SuppPcpMandatory, one value per product: 1 where the engine stops without the
+    #: product's files, 0 where it runs on without them. None where the configuration gives none.
+    input_mandatory: typing.Optional[list[int]] = None
+    supp_precip_mandatory: typing.Optional[list[int]] = None
+
+    def __post_init__(self) -> None:
+        if self.region is not None:
+            self.region = Region.parse(self.region)
+        self.input_forcings = resolve_products(self.input_forcings, ForcingKey.INPUT_FORCINGS, self.region)
+        self.supp_precip_forcings = resolve_products(self.supp_precip_forcings, ForcingKey.SUPP_PCP, self.region)
 
     @classmethod
     def from_yaml_file(cls, path: pathlib.Path | str) -> typing.Self:
@@ -91,6 +114,7 @@ class ForcingExtractionConfig:
                 b_date = datetime.datetime.strptime(raw_bdate, "%Y%m%d%H%M")
         else:
             b_date = raw_bdate
+        region = config_region(data)
         return cls(
             b_date_proc=b_date,
             input_forcings=list(data.get("InputForcings", [])),
@@ -104,4 +128,15 @@ class ForcingExtractionConfig:
             max_download_attempts=int(data.get("max_download_attempts", 10)),
             download_attempt_interval=int(data.get("download_attempt_interval", 10)),
             check_file_availability=int(data.get("check_file_availability", 0)),
+            region=region,
+            nwm_geogrid=data.get("NWM_Geogrid"),
+            input_mandatory=_flags(data.get("InputMandatory")),
+            supp_precip_mandatory=_flags(data.get("SuppPcpMandatory")),
         )
+
+
+def _flags(value: typing.Any) -> typing.Optional[list[int]]:
+    """InputMandatory or SuppPcpMandatory as a list, or None if not given."""
+    if value is None:
+        return None
+    return list(value) if isinstance(value, list) else [value]

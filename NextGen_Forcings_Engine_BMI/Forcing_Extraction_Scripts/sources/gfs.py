@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import os
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader
+
+__all__ = ["GFSDownloader"]
 
 
 class GFSDownloader(ForecastDownloader):
     """Downloader for GFS operational forecast data."""
+
+    SOURCE = DataSource.GFS
 
     #: A global model: no regional variants.
     REGIONS = {None: None}

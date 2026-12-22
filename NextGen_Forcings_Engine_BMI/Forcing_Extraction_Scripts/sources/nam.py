@@ -7,7 +7,9 @@ import typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
+
+__all__ = ["NAMNestDownloader", "NAMNestAnADownloader"]
 
 #: NAM ended with the RRFS implementation on 2026-11-03; the last cycle in the S3 archive is 06Z that
 #: day. Earlier cycles are still fetched, for retrospective runs.
@@ -34,6 +36,8 @@ PUERTO_RICO = NAMNest("priconest")
 
 class _NAMNestBase(ForecastDownloader):
     """File naming shared by the NAM nest downloaders."""
+
+    SOURCE = DataSource.NAM_NEST
 
     REGIONS = {Region.CONUS: CONUS, Region.ALASKA: ALASKA, Region.HAWAII: HAWAII, Region.PUERTO_RICO: PUERTO_RICO}
 
@@ -75,6 +79,8 @@ class NAMNestDownloader(_NAMNestBase):
 
 class NAMNestAnADownloader(_NAMNestBase):
     """NAM nest AnA: forecast hours 1-6 of the 00/06/12/18Z cycle covering each hour."""
+
+    MODE = "AnA"
 
     @staticmethod
     def nam_cycle(d_start: datetime) -> datetime:
