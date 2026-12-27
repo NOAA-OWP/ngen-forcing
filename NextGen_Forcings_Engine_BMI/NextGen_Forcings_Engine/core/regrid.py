@@ -9453,6 +9453,7 @@ def calculate_weights(id_tmp, force_count, input_forcings, config_options, mpi_c
 
         err_handler.check_program_status(config_options, mpi_config)
 
+    if (config_options.grid_type == "unstructured"):
         # Run the regridding object on this test dataset. Check the output grid for
         # any 0 values.
         try:
