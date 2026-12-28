@@ -68,9 +68,11 @@ class PoliteSession(requests.Session):
         return super().request(method, url, *args, **kwargs)
 
 
-def head(session: requests.Session, url: str) -> requests.Response:
+def head(session: requests.Session, url: str,
+         extra_headers: dict[str, str] | None = None) -> requests.Response:
     """HEAD ``url`` as the downloaders would (identity encoding, timeouts)."""
-    return session.head(url, headers=REQUEST_HEADERS, timeout=TIMEOUT, allow_redirects=True)
+    return session.head(url, headers={**REQUEST_HEADERS, **(extra_headers or {})},
+                        timeout=TIMEOUT, allow_redirects=True)
 
 
 def get_prefix(session: requests.Session, url: str, extra_headers: dict[str, str] | None = None,
@@ -90,6 +92,7 @@ class SourceCycle:
     cycle: datetime
     urls: list[str]
     note: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -166,16 +169,18 @@ def pick_cycle(source: Source, now: datetime, age_hours: int, out_dir: str) -> d
     return None
 
 
-def probe_url(url: str, session: requests.Session) -> FileProbe:
+def probe_url(url: str, session: requests.Session,
+              extra_headers: dict[str, str] | None = None) -> FileProbe:
     try:
-        response = head(session, url)
+        response = head(session, url, extra_headers=extra_headers)
     except requests.RequestException as exc:
         return FileProbe(url, False, detail=f"HEAD failed: {exc}")
     size = int(response.headers["Content-Length"]) if "Content-Length" in response.headers else None
     if response.status_code != 200:
         return FileProbe(url, False, response.status_code, size, f"HEAD returned {response.status_code}")
     try:
-        _, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
+        headers = {**(extra_headers or {}), "Range": f"bytes=0-{SNIFF_BYTES - 1}"}
+        _, _, data = get_prefix(session, url, headers, read=SNIFF_BYTES)
     except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
         return FileProbe(url, False, response.status_code, size, f"ranged GET failed: {exc}")
     problem = content_signature_problem(url, data, require_edition2=True)
@@ -197,10 +202,12 @@ def source_cycle(source: Source, now: datetime | None = None) -> SourceCycle:
         cycle = cls.probe_cycle or pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
         if cycle is None:
             raise LookupError(f"no cycle in the {SEARCH_HOURS} h before now-{age} h yields any files")
-        urls = list(dict.fromkeys(u for _, u, _ in make_probe_downloader(source, cycle, out_dir).iter_remote_files()))
+        downloader = make_probe_downloader(source, cycle, out_dir)
+        urls = list(dict.fromkeys(u for _, u, _ in downloader.iter_remote_files()))
+        headers = dict(downloader.request_headers())
     last_cycle = cls.retirement_date(region)
     note = f"retired after {last_cycle:%Y-%m-%d %HZ}" if last_cycle is not None else ""
-    return SourceCycle(cls.__name__, cycle, urls, note)
+    return SourceCycle(cls.__name__, cycle, urls, note, headers=headers)
 
 
 def source_label(source: Source) -> str:
@@ -224,7 +231,8 @@ def probe_source(source: Source, *, probe_all: bool = False, now: datetime | Non
     result.cycle = chosen.cycle.strftime("%Y-%m-%d %HZ") + (f" ({chosen.note})" if chosen.note else "")
     result.files_for_cycle = len(chosen.urls)
     with PoliteSession() as session:
-        result.probes = [probe_url(u, session) for u in (chosen.urls if probe_all else sample(chosen.urls))]
+        result.probes = [probe_url(u, session, extra_headers=chosen.headers)
+                         for u in (chosen.urls if probe_all else sample(chosen.urls))]
     return result
 
 
