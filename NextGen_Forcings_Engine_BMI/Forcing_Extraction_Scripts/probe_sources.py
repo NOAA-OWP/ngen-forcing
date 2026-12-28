@@ -52,11 +52,20 @@ RATE_LIMITED_HOSTS: dict[str, tuple[float, int]] = {"nomads.ncep.noaa.gov": (5.0
 
 
 class PoliteSession(requests.Session):
-    """A requests session that spaces out requests to rate-limited hosts."""
+    """
+    A requests session that spaces out requests to rate-limited hosts, and sends the headers of a
+    source (its authentication) with every request to that source's hosts, and to no other host.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self._last_request: dict[str, float] = {}
+        self._host_headers: dict[str, dict[str, str]] = {}
+
+    def use_headers_of(self, chosen: SourceCycle) -> None:
+        """Send the headers of ``chosen``'s downloader to the hosts of its files from now on."""
+        for url in chosen.urls:
+            self._host_headers[urlparse(url).netloc] = chosen.headers
 
     def request(self, method, url, *args, **kwargs):
         host = urlparse(url).netloc
@@ -65,14 +74,14 @@ class PoliteSession(requests.Session):
             if wait > 0:
                 time.sleep(wait)
             self._last_request[host] = time.monotonic()
+        if host in self._host_headers:
+            kwargs["headers"] = {**self._host_headers[host], **(kwargs.get("headers") or {})}
         return super().request(method, url, *args, **kwargs)
 
 
-def head(session: requests.Session, url: str,
-         extra_headers: dict[str, str] | None = None) -> requests.Response:
+def head(session: requests.Session, url: str) -> requests.Response:
     """HEAD ``url`` as the downloaders would (identity encoding, timeouts)."""
-    return session.head(url, headers={**REQUEST_HEADERS, **(extra_headers or {})},
-                        timeout=TIMEOUT, allow_redirects=True)
+    return session.head(url, headers=REQUEST_HEADERS, timeout=TIMEOUT, allow_redirects=True)
 
 
 def get_prefix(session: requests.Session, url: str, extra_headers: dict[str, str] | None = None,
@@ -92,7 +101,8 @@ class SourceCycle:
     cycle: datetime
     urls: list[str]
     note: str = ""
-    headers: dict[str, str] = field(default_factory=dict)
+    #: The headers the downloader sends. They may hold credentials, so they are left out of the repr.
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -169,18 +179,16 @@ def pick_cycle(source: Source, now: datetime, age_hours: int, out_dir: str) -> d
     return None
 
 
-def probe_url(url: str, session: requests.Session,
-              extra_headers: dict[str, str] | None = None) -> FileProbe:
+def probe_url(url: str, session: requests.Session) -> FileProbe:
     try:
-        response = head(session, url, extra_headers=extra_headers)
+        response = head(session, url)
     except requests.RequestException as exc:
         return FileProbe(url, False, detail=f"HEAD failed: {exc}")
     size = int(response.headers["Content-Length"]) if "Content-Length" in response.headers else None
     if response.status_code != 200:
         return FileProbe(url, False, response.status_code, size, f"HEAD returned {response.status_code}")
     try:
-        headers = {**(extra_headers or {}), "Range": f"bytes=0-{SNIFF_BYTES - 1}"}
-        _, _, data = get_prefix(session, url, headers, read=SNIFF_BYTES)
+        _, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
     except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
         return FileProbe(url, False, response.status_code, size, f"ranged GET failed: {exc}")
     problem = content_signature_problem(url, data, require_edition2=True)
@@ -231,8 +239,8 @@ def probe_source(source: Source, *, probe_all: bool = False, now: datetime | Non
     result.cycle = chosen.cycle.strftime("%Y-%m-%d %HZ") + (f" ({chosen.note})" if chosen.note else "")
     result.files_for_cycle = len(chosen.urls)
     with PoliteSession() as session:
-        result.probes = [probe_url(u, session, extra_headers=chosen.headers)
-                         for u in (chosen.urls if probe_all else sample(chosen.urls))]
+        session.use_headers_of(chosen)
+        result.probes = [probe_url(u, session) for u in (chosen.urls if probe_all else sample(chosen.urls))]
     return result
 
 

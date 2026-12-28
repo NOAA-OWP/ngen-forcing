@@ -266,7 +266,7 @@ class SourceReport:
     error: str = ""
 
 
-def check_source(source: Source, session: requests.Session, max_bytes: int, per_source: int) -> SourceReport:
+def check_source(source: Source, session: probe_sources.PoliteSession, max_bytes: int, per_source: int) -> SourceReport:
     result = SourceReport(probe_sources.source_label(source))
     try:
         chosen = probe_sources.source_cycle(source)
@@ -274,6 +274,7 @@ def check_source(source: Source, session: requests.Session, max_bytes: int, per_
         result.error = f"{type(exc).__name__}: {exc}"
         return result
     result.cycle = chosen.cycle.strftime("%Y-%m-%d %HZ") + (f" ({chosen.note})" if chosen.note else "")
+    session.use_headers_of(chosen)
     for url in probe_sources.sample(chosen.urls)[:per_source]:
         result.files.append(check_url(url, session, max_bytes))
     return result
