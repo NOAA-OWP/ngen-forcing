@@ -117,6 +117,12 @@ def test_probe_sends_the_earthdata_token(gesdisc):
     assert set(gesdisc) == {("HEAD", GESDISC, "Bearer abc"), ("GET", GESDISC, "Bearer abc")}
 
 
+def test_probe_reports_a_refused_get(gesdisc, monkeypatch):
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "expired")
+    result = probe_sources.probe_source(NLDAS2)
+    assert {(p.ok, p.status, p.detail) for p in result.probes} == {(False, 401, "ranged GET returned 401")}
+
+
 def test_server_check_sends_the_earthdata_token_to_its_host_only(gesdisc):
     with probe_sources.PoliteSession() as session:  # one session for every source, as in main()
         report = check_server_behavior.check_source(NLDAS2, session, 1 << 20, 1)

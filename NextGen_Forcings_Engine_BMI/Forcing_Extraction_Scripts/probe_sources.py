@@ -188,9 +188,11 @@ def probe_url(url: str, session: requests.Session) -> FileProbe:
     if response.status_code != 200:
         return FileProbe(url, False, response.status_code, size, f"HEAD returned {response.status_code}")
     try:
-        _, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
+        status, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
     except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
         return FileProbe(url, False, response.status_code, size, f"ranged GET failed: {exc}")
+    if status not in (200, 206):
+        return FileProbe(url, False, status, size, f"ranged GET returned {status}")
     problem = content_signature_problem(url, data, require_edition2=True)
     return FileProbe(url, not problem, response.status_code, size, problem or "GRIB2")
 
