@@ -59,6 +59,7 @@ def test_nldas2_urls(tmp_path):
 
 
 def test_nldas2_sends_an_earthdata_token(tmp_path, monkeypatch):
+    monkeypatch.delenv(nldas.TOKEN_VARIABLE, raising=False)
     downloader = make(src.NLDAS2Downloader, Region.CONUS, tmp_path)
     assert "Authorization" not in downloader.request_headers()
     monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
