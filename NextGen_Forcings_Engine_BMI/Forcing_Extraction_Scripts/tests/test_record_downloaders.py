@@ -5,11 +5,13 @@ and ERA5. Conversion tests need xarray, zarr and netCDF4, and are skipped withou
 
 import datetime as dt
 import os
+from urllib.parse import urlparse
 
 import pytest
 
+from conftest import FakeResponse, FakeServer
+from Forcing_Extraction_Scripts import check_server_behavior, probe_sources
 from Forcing_Extraction_Scripts import forecast_download_base as fdb
-from Forcing_Extraction_Scripts import probe_sources
 from Forcing_Extraction_Scripts import sources as src
 from Forcing_Extraction_Scripts.forecast_download_base import Region
 from Forcing_Extraction_Scripts.sources import aorc, era5, nldas
@@ -51,6 +53,10 @@ def test_hourly_records_span_the_run(tmp_path):
 
 # ----------------------------------------------------------------------------- NLDAS-2
 
+NLDAS2 = (src.NLDAS2Downloader, Region.CONUS)
+GESDISC = "hydro1.gesdisc.eosdis.nasa.gov"
+
+
 def test_nldas2_urls(tmp_path):
     (url, name), _ = remote(make(src.NLDAS2Downloader, Region.CONUS, tmp_path), tmp_path)
     assert url == ("https://hydro1.gesdisc.eosdis.nasa.gov/data/NLDAS/NLDAS_FORA0125_H.2.0/2011/060/"
@@ -59,6 +65,7 @@ def test_nldas2_urls(tmp_path):
 
 
 def test_nldas2_sends_an_earthdata_token(tmp_path, monkeypatch):
+    monkeypatch.delenv(nldas.TOKEN_VARIABLE, raising=False)
     downloader = make(src.NLDAS2Downloader, Region.CONUS, tmp_path)
     assert "Authorization" not in downloader.request_headers()
     monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
@@ -78,6 +85,57 @@ def test_nldas2_is_probed_only_with_an_earthdata_login(tmp_path, monkeypatch):
     netrc.unlink()
     monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
     assert src.NLDAS2Downloader.probe_skip_reason() == ""
+
+
+@pytest.fixture
+def gesdisc(monkeypatch):
+    """
+    GES DISC as a probe's session sees it: HEAD answers anyone, GET only a request with the token.
+    Returns the (method, host, Authorization header) of the requests made, to any host.
+    """
+    upstream, requested = FakeServer(), []
+
+    def request(_, method, url, headers=None, timeout=None, **kwargs):
+        host, authorization = urlparse(url).netloc, (headers or {}).get("Authorization")
+        requested.append((method.upper(), host, authorization))
+        if host == GESDISC:
+            upstream.add(url, b"\x89HDF\r\n\x1a\n" + bytes(200))
+        if method.upper() == "HEAD":
+            return upstream.head(url, timeout=timeout)
+        if host == GESDISC and authorization != "Bearer abc":
+            return FakeResponse(url, 401, b"HTTP Basic: Access denied.")
+        return upstream.get(url, timeout=timeout, headers=headers)
+
+    monkeypatch.setattr(probe_sources.requests.Session, "request", request)
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
+    return requested
+
+
+def test_probe_sends_the_earthdata_token(gesdisc):
+    result = probe_sources.probe_source(NLDAS2)
+    assert result.ok, probe_sources.format_report([result])
+    assert set(gesdisc) == {("HEAD", GESDISC, "Bearer abc"), ("GET", GESDISC, "Bearer abc")}
+
+
+def test_probe_reports_a_refused_get(gesdisc, monkeypatch):
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "expired")
+    result = probe_sources.probe_source(NLDAS2)
+    assert {(p.ok, p.status, p.detail) for p in result.probes} == {(False, 401, "ranged GET returned 401")}
+
+
+def test_server_check_sends_the_earthdata_token_to_its_host_only(gesdisc):
+    with probe_sources.PoliteSession() as session:  # one session for every source, as in main()
+        report = check_server_behavior.check_source(NLDAS2, session, 1 << 20, 1)
+        check_server_behavior.check_source((src.HRRRDownloader, Region.CONUS), session, 1 << 20, 1)
+    assert [c for f in report.files for c in f.failed] == []
+    assert {(host, authorization) for _, host, authorization in gesdisc} == {
+        (GESDISC, "Bearer abc"), ("noaa-hrrr-bdp-pds.s3.amazonaws.com", None)}
+
+
+def test_chosen_cycle_does_not_show_the_token(monkeypatch):
+    monkeypatch.setenv(nldas.TOKEN_VARIABLE, "abc")
+    chosen = probe_sources.source_cycle(NLDAS2)
+    assert chosen.headers["Authorization"] == "Bearer abc" and "Bearer" not in repr(chosen)
 
 
 def test_login_page_is_not_netcdf():

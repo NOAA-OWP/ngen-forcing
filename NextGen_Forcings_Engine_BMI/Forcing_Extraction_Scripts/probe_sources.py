@@ -52,11 +52,20 @@ RATE_LIMITED_HOSTS: dict[str, tuple[float, int]] = {"nomads.ncep.noaa.gov": (5.0
 
 
 class PoliteSession(requests.Session):
-    """A requests session that spaces out requests to rate-limited hosts."""
+    """
+    A requests session that spaces out requests to rate-limited hosts, and sends the headers of a
+    source (its authentication) with every request to that source's hosts, and to no other host.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self._last_request: dict[str, float] = {}
+        self._host_headers: dict[str, dict[str, str]] = {}
+
+    def use_headers_of(self, chosen: SourceCycle) -> None:
+        """Send the headers of ``chosen``'s downloader to the hosts of its files from now on."""
+        for url in chosen.urls:
+            self._host_headers[urlparse(url).netloc] = chosen.headers
 
     def request(self, method, url, *args, **kwargs):
         host = urlparse(url).netloc
@@ -65,6 +74,8 @@ class PoliteSession(requests.Session):
             if wait > 0:
                 time.sleep(wait)
             self._last_request[host] = time.monotonic()
+        if host in self._host_headers:
+            kwargs["headers"] = {**self._host_headers[host], **(kwargs.get("headers") or {})}
         return super().request(method, url, *args, **kwargs)
 
 
@@ -90,6 +101,8 @@ class SourceCycle:
     cycle: datetime
     urls: list[str]
     note: str = ""
+    #: The headers the downloader sends. They may hold credentials, so they are left out of the repr.
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -175,9 +188,11 @@ def probe_url(url: str, session: requests.Session) -> FileProbe:
     if response.status_code != 200:
         return FileProbe(url, False, response.status_code, size, f"HEAD returned {response.status_code}")
     try:
-        _, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
+        status, _, data = get_prefix(session, url, {"Range": f"bytes=0-{SNIFF_BYTES - 1}"}, read=SNIFF_BYTES)
     except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
         return FileProbe(url, False, response.status_code, size, f"ranged GET failed: {exc}")
+    if status not in (200, 206):
+        return FileProbe(url, False, status, size, f"ranged GET returned {status}")
     problem = content_signature_problem(url, data, require_edition2=True)
     return FileProbe(url, not problem, response.status_code, size, problem or "GRIB2")
 
@@ -197,10 +212,12 @@ def source_cycle(source: Source, now: datetime | None = None) -> SourceCycle:
         cycle = cls.probe_cycle or pick_cycle(source, now or datetime.now(timezone.utc), age, out_dir)
         if cycle is None:
             raise LookupError(f"no cycle in the {SEARCH_HOURS} h before now-{age} h yields any files")
-        urls = list(dict.fromkeys(u for _, u, _ in make_probe_downloader(source, cycle, out_dir).iter_remote_files()))
+        downloader = make_probe_downloader(source, cycle, out_dir)
+        urls = list(dict.fromkeys(u for _, u, _ in downloader.iter_remote_files()))
+        headers = dict(downloader.request_headers())
     last_cycle = cls.retirement_date(region)
     note = f"retired after {last_cycle:%Y-%m-%d %HZ}" if last_cycle is not None else ""
-    return SourceCycle(cls.__name__, cycle, urls, note)
+    return SourceCycle(cls.__name__, cycle, urls, note, headers=headers)
 
 
 def source_label(source: Source) -> str:
@@ -224,6 +241,7 @@ def probe_source(source: Source, *, probe_all: bool = False, now: datetime | Non
     result.cycle = chosen.cycle.strftime("%Y-%m-%d %HZ") + (f" ({chosen.note})" if chosen.note else "")
     result.files_for_cycle = len(chosen.urls)
     with PoliteSession() as session:
+        session.use_headers_of(chosen)
         result.probes = [probe_url(u, session) for u in (chosen.urls if probe_all else sample(chosen.urls))]
     return result
 
