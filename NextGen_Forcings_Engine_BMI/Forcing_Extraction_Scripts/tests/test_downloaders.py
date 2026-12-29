@@ -9,6 +9,7 @@ import datetime as dt
 import email.utils
 import gzip
 import logging
+import ntpath
 import os
 import sys
 
@@ -104,6 +105,14 @@ def test_registrations_name_the_products():
 
 def test_every_downloader_class_is_registered_somewhere():
     assert {cls for cls, _ in REGISTERED} == set(src.DOWNLOADERS)
+
+
+@pytest.mark.parametrize("source", REGISTERED, ids=probe_sources.source_label)
+def test_urls_do_not_depend_on_the_path_separator(source, tmp_path, monkeypatch):
+    monkeypatch.setattr(os.path, "join", ntpath.join)  # as on Windows
+    cycle = probe_sources.pick_cycle(source, dt.datetime(2026, 9, 10, 12), 26, "out")
+    urls = [url for _, url, _ in probe_sources.make_probe_downloader(source, cycle, "out").iter_remote_files()]
+    assert urls and not any("\\" in url for url in urls)
 
 
 # ----------------------------------------------------------------------------- regions

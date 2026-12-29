@@ -49,7 +49,7 @@ class CFSv2Downloader(ForecastDownloader):
         init_time = d_start.strftime('%Y%m%d%H')
         valid_time_str = valid_time.strftime('%Y%m%d%H')
         filename = f"flxf{valid_time_str}.{ens_number}.{init_time}.grb2"
-        url = os.path.join(self.base_url, f"cfs.{d_start.strftime('%Y%m%d')}", d_start.strftime('%H'), f"6hrly_grib_{ens_number}", filename)
+        url = "/".join([self.base_url, f"cfs.{d_start.strftime('%Y%m%d')}", d_start.strftime('%H'), f"6hrly_grib_{ens_number}", filename])
         return url, filename
 
     @property

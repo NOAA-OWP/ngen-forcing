@@ -44,7 +44,7 @@ class _RAPBase(ForecastDownloader):
         results = []
         for part in self.domain.parts:
             filename = f"rap.t{d_start.strftime('%H')}z.{self.domain.name}{part}f{forecast_hour:02d}.grib2"
-            url = os.path.join(self.base_url, f"rap.{d_start.strftime('%Y%m%d')}", filename)
+            url = "/".join([self.base_url, f"rap.{d_start.strftime('%Y%m%d')}", filename])
             results.append((url, filename))
         return results
 

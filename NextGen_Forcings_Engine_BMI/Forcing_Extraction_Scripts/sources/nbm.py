@@ -26,7 +26,7 @@ class _NBMBase(ForecastDownloader):
 
     def build_file_url_and_name(self, d_start, forecast_hour, _):
         filename = f"blend.t{d_start.strftime('%H')}z.core.f{forecast_hour:03d}.{self.domain}.grib2"
-        url = os.path.join(self.base_url, f"blend.{d_start.strftime('%Y%m%d')}", d_start.strftime('%H'), "core", filename)
+        url = "/".join([self.base_url, f"blend.{d_start.strftime('%Y%m%d')}", d_start.strftime('%H'), "core", filename])
         return url, filename
 
     @property
