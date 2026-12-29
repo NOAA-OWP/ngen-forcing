@@ -264,10 +264,14 @@ class SourceReport:
     cycle: str = ""
     files: list[FileReport] = field(default_factory=list)
     error: str = ""
+    #: Why the source was not checked (its downloader's probe_skip).
+    skipped: str = ""
 
 
 def check_source(source: Source, session: probe_sources.PoliteSession, max_bytes: int, per_source: int) -> SourceReport:
-    result = SourceReport(probe_sources.source_label(source))
+    result = SourceReport(probe_sources.source_label(source), skipped=source[0].probe_skip_reason())
+    if result.skipped:
+        return result
     try:
         chosen = probe_sources.source_cycle(source)
     except Exception as exc:  # report and continue with the other sources
@@ -335,14 +339,14 @@ def main(argv: list[str] | None = None) -> int:
                 r = check_source(source, session, max_bytes, args.per_source)
                 reports.append(r)
                 files += r.files
-                lines.append(f"{r.source} ({r.cycle or r.error})")
+                lines.append(f"{r.source} ({f'skipped: {r.skipped}' if r.skipped else r.cycle or r.error})")
                 for f in r.files:
                     lines += format_file(f)
     print("\n".join(lines) + summarize(files))
     if args.json:
         args.json.write_text(json.dumps({"files": [asdict(f) for f in files],
                                          "sources": [asdict(r) for r in reports]}, indent=2))
-    return 1 if any(f.failed for f in files) else 0
+    return 1 if any(f.failed for f in files) or any(r.error for r in reports) else 0
 
 
 if __name__ == "__main__":
