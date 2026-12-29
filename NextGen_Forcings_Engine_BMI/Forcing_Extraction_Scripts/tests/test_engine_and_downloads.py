@@ -41,14 +41,17 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("model.run looks up the files of AORC and NWM input only", "time download cycle rap", [
-        "*/CFSv2", "*/ERA5", "*/GFS", "*/HiResWARW", "*/HRRR", "*/HRRRSubhourly", "*/HRRR/AnA", "*/HRRR/ExtAnA",
-        "*/NAMNest", "*/NAMNest/RadiationOnly", "*/NDFD", "*/RAP"]),
     ("Alaska AnA and extended AnA: engine and extraction use other HRRR files than operations, and than each other",
      "time download cycle", ["Alaska/*/HRRR/AnA", "Alaska/*/HRRR/ExtAnA"]),
     ("HRRR/ExtAnA is not downloaded", "label time download cycle", ["Alaska/extended_AnA/*"]),
     ("Alaska AnA times are set two hours before the end of a step, not one", "label time download",
      ["Alaska/AnA/*", "Alaska/extended_AnA/*"]),
+    ("CONUS AnA looks for RAP and HRRR files valid an hour late, which are not downloaded, and stops",
+     "label time download cycle rap", ["CONUS/extended_AnA/*"]),
+    ("Hawaii and Puerto Rico AnA read NAM files valid an hour late", "time", ["*/extended_AnA/*/NAMNest"]),
+    ("either of the two RAP files is read, and only one has radiation", "rap", ["CONUS/*/RAP"]),
+    ("15-minute HRRR is stored in subhourly/, which the engine does not search, and it stops",
+     "label time download cycle rap", ["CONUS/HRRR_15min/*"]),
     ("the extended AnA is not of an operational cycle", "operations", [
         "Alaska/extended_AnA/*", "CONUS/extended_AnA/gridded_test", "CONUS/extended_AnA/hydrofabric",
         "CONUS/extended_AnA/unstructured"]),

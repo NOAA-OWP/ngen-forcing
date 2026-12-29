@@ -216,8 +216,8 @@ class NWMv3_Forcing_Engine_model():
                 else:
                     input_forcings = inputForcingMod[forceKey]
      
-                # Flag to indicate whether or not AORC/NWM Forcings AWS option is initialized
-                if(forceKey in [12,21,27] and ConfigOptions.aws == None):
+                # Every product reads files, unless the AWS option is initialized for AORC/NWM Forcings
+                if(forceKey not in [12,21,27] or ConfigOptions.aws == None):
                     # Calculate the previous and next input cycle files from the inputs.
                     input_forcings.calc_neighbor_files(ConfigOptions, OutputObj.outDate, MpiConfig)
                     err_handler.check_program_status(ConfigOptions, MpiConfig)
