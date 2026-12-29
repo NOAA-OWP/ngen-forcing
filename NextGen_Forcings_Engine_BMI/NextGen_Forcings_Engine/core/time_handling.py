@@ -3304,6 +3304,25 @@ def find_hourly_mrms_precip_flag(supplemental_precip, config_options, d_current,
                 supplemental_precip.regridded_precip2[:] = config_options.globalNdv
 
 
+def find_input_file(input_forcings, cycle, forecast_hour):
+    """
+    Function to find the file of a RAP or HRRR cycle and forecast hour, in its dated directory or the
+    conus directory in that.
+    :param input_forcings:
+    :param cycle:
+    :param forecast_hour:
+    :return: The path of the file. If there is none, the pattern looked for, which is no existing file.
+    """
+    name = f"*{cycle.strftime('%H')}z*{str(forecast_hour).zfill(2)}.grib2"
+    directory = f"{input_forcings.inDir}/*.{cycle.strftime('%Y%m%d')}"
+    files = sorted(glob.glob(f"{directory}/{name}") + glob.glob(f"{directory}/conus/{name}"))
+    if not files:
+        return f"{directory}/{name}"
+    # The RAP 13 km grid has two files per forecast hour: bgrb, with every field used here, and pgrb,
+    # without the radiation.
+    return next((path for path in files if "pgrb" not in os.path.basename(path)), files[0])
+
+
 def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     """
     Function to calculate the previous and after custom freq input cycles based on the current timestep.
@@ -3381,23 +3400,12 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
 
     err_handler.check_program_status(config_options, mpi_config)
     # Calculate expected file paths.
-    
-
-    pattern1 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/*{current_input_cycle.strftime('%H')}z*{str(prev_input_forecast_hour).zfill(2)}.grib2"
-    pattern2 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/conus/*{current_input_cycle.strftime('%H')}z*{str(prev_input_forecast_hour).zfill(2)}.grib2"
-
-    files1 = glob.glob(pattern1) + glob.glob(pattern2)
-    tmp_file1 = files1[0]
+    tmp_file1 = find_input_file(input_forcings, current_input_cycle, prev_input_forecast_hour)
     if mpi_config.rank == 0:
         config_options.statusMsg = "Previous input file being used: " + tmp_file1
         err_handler.log_msg(config_options, mpi_config)
 
-    pattern1 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/*{current_input_cycle.strftime('%H')}z*{str(next_input_forecast_hour).zfill(2)}.grib2"
-    pattern2 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/conus/*{current_input_cycle.strftime('%H')}z*{str(next_input_forecast_hour).zfill(2)}.grib2"
-
-    files2 = glob.glob(pattern1) + glob.glob(pattern2)
-
-    tmp_file2 = files2[0]
+    tmp_file2 = find_input_file(input_forcings, current_input_cycle, next_input_forecast_hour)
     if mpi_config.rank == 0:
         if mpi_config.rank == 0:
             config_options.statusMsg = "Next input file being used: " + tmp_file2
@@ -3468,9 +3476,9 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     # If the file is missing, set the local slab of arrays to missing.
     if not os.path.exists(input_forcings.file_in2):
         if input_forcings.regridded_forcings2 is not None:
-            input_forcings.regridded_forcings2[:, :, :] = config_options.globalNdv
+            input_forcings.regridded_forcings2[...] = config_options.globalNdv
             if(config_options.grid_type == "unstructured"):
-                input_forcings.regridded_forcings2_elem[:, :, :] = config_options.globalNdv
+                input_forcings.regridded_forcings2_elem[...] = config_options.globalNdv
 
 
 def find_custom_freq_neighbors(supplemental_precip, config_options, d_current, mpi_config):

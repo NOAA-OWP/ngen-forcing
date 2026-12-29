@@ -41,9 +41,8 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("either of the two RAP files is read, and only one has radiation", "rap", ["CONUS/*/RAP"]),
-    ("15-minute HRRR is stored in subhourly/, which the engine does not search, and it stops",
-     "label time download cycle rap", ["CONUS/HRRR_15min/*"]),
+    ("15-minute HRRR is stored in subhourly/, which the engine does not search", "time download",
+     ["CONUS/HRRR_15min/*/HRRRSubhourly"]),
     ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
     ("MRMS is stored in MultiSensor_QPE_01H_Pass2_00.00, and read from MultiSensor_QPE_01H_Pass2", "download",
      ["*/MRMSMultiSensor"]),
@@ -144,7 +143,7 @@ def run_engine(engine, data, files):
         inputs = list(engine.forcingInputMod.initDict(options, geo, mpi).items())
         supp = list(engine.suppPrecipMod.initDict(options, geo).items()) if options.number_supp_pcp else []
         for _, product in inputs + supp:
-            stub_regridding(product)
+            stub_regridding(product, options.grid_type == "gridded")
 
         for check in ("isfile", "exists"):
             patch.setattr(engine.time_handling.os.path, check, lambda path: path in files)
@@ -167,15 +166,16 @@ def run_engine(engine, data, files):
         return steps
 
 
-def stub_regridding(product):
-    """Have a product's regridding only make the arrays that later lookups copy."""
-    zeros = np.zeros((9, 1, 1))
+def stub_regridding(product, gridded):
+    """Have a product's regridding only make the arrays that later lookups copy or fill, of one point."""
+    point = (1, 1) if gridded else (1,)
+    shapes = {"regridded_forcings": (9, *point), "regridded_precip": point, "regridded_rqi": point,
+              "globalPcpRate": (1, 1), "coarse_input_forcings": (9, 1, 1)}
 
     def regrid(*_):
-        for name in ("regridded_forcings1", "regridded_forcings2", "regridded_precip1", "regridded_precip2", "globalPcpRate1",
-                     "globalPcpRate2", "coarse_input_forcings1", "coarse_input_forcings2", "regridded_rqi1", "regridded_rqi2"):
-            for suffix in ("", "_elem"):
-                setattr(product, name + suffix, zeros.copy())
+        for name, shape in shapes.items():
+            for suffix in ("1", "2", "1_elem", "2_elem"):
+                setattr(product, name + suffix, np.zeros(shape))
 
     product.regrid_inputs = regrid
     product.temporal_interpolate_inputs = lambda *_: None
@@ -383,6 +383,17 @@ def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
         steps = run_engine(engine, run, files)
         assert steps and [valid_time(step.opened[0]) for step in steps] == [step.time for step in steps]
         assert {step.opened[0] for step in steps} <= files
+
+
+@pytest.mark.parametrize("grid", ["gridded_test", "hydrofabric", "unstructured"])
+def test_missing_rap_and_hrrr_files_are_named(engine, monkeypatch, grid):
+    """Without the files, the engine names those it expects, and goes on where they are not mandatory."""
+    errors = []
+    monkeypatch.setattr(engine.err_handler, "log_critical", lambda options, _: errors.append(options.errMsg))
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"CONUS/extended_AnA/{grid}")))
+    assert len(run_engine(engine, data | {"InputMandatory": [0, 0]}, set())) == 28 and errors == []
+    run_engine(engine, data | {"InputMandatory": [1, 1]}, set())
+    assert errors[0] == "Expected input file: /0/*.20230821/*12z*01.grib2 not found."
 
 
 @pytest.mark.parametrize("path,product", [p for p in parameters("rap", products=True) if p.id.endswith("/RAP")])
