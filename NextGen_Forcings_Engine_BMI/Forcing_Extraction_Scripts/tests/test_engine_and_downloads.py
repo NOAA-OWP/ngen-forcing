@@ -58,9 +58,6 @@ EXPECTED_FAILURES = [
     ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
     ("MRMS is stored in MultiSensor_QPE_01H_Pass2_00.00, and read from MultiSensor_QPE_01H_Pass2", "download",
      ["*/MRMSMultiSensor"]),
-    ("the configuration lacks an option the engine requires", "read label time download cycle rap", [
-        "Alaska/ERA5/NoahMP_gridded*", "Alaska/extended_AnA/unstructured*", "CONUS/ERA5/hydrofabric*",
-        "CONUS/extended_AnA/NoahMP_gridded*", "Puerto_Rico/extended_AnA/hydrofabric*"]),
     ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
      ["Alaska/Short_Range/*"]),
     ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
@@ -330,6 +327,7 @@ def parameters(test, products=False):
 @pytest.mark.parametrize("path", parameters("read"))
 def test_engine_reads_configuration(engine, monkeypatch, path):
     read_config(engine, monkeypatch, configuration(path))
+    assert {"NWM_CONFIG", "NWM_VERSION", "initial_time", "time_step_seconds"} <= configuration(path).keys()  # bmi_model.py
 
 
 @pytest.mark.parametrize("hours", [264, 264.0, [264]])
