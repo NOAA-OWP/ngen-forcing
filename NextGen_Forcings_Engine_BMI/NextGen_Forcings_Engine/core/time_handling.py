@@ -3310,7 +3310,7 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     # First find the current input forecast cycle that we are using.
     ana_offset = 1 if config_options.ana_flag else 0
     current_input_cycle = config_options.current_fcst_cycle - datetime.timedelta(
-        seconds=(ana_offset + input_forcings.userCycleOffset) * 60.0 * 60)
+        hours=ana_offset, minutes=input_forcings.userCycleOffset)
     input_horizon = input_forcings.forecast_horizons[current_input_cycle.hour]
 
     # If the user has specified a forcing horizon that is greater than what is available

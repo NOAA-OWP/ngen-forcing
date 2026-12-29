@@ -380,6 +380,24 @@ def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
         assert {step.opened[0] for step in steps} <= files
 
 
+@pytest.mark.parametrize("name,offset,horizon", [
+    ("CONUS/Short_Range", 60, 1020), ("CONUS/Medium_Range", 360, 14400), ("CONUS/Long_Range", 360, 2880),
+    ("CONUS/HRRR_15min", 60, 720),
+])
+def test_forecast_input_offsets(engine, name, offset, horizon):
+    """ForecastInputOffsets is in minutes: the input files are of the cycle that long before the run's."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric")))
+    data |= {key: [value] * len(data["InputForcings"]) for key, value in (
+        ("ForecastInputOffsets", offset), ("ForecastInputHorizons", horizon))}
+    files = downloads(data)
+    steps = run_engine(engine, data, files)
+    opened = {path for step in steps for path in step.opened}
+    assert opened <= files
+    assert all(valid_time(step.opened[0]) - step.time < interval(step.opened[0]) for step in steps)
+    cycle = parse_time(data["RefcstBDateProc"]) - dt.timedelta(minutes=offset)
+    assert all(re.search(rf"\.{cycle:%Y%m%d}/.*(\.t{cycle:%H}z\.|\.{cycle:%Y%m%d%H}\.)", path) for path in opened)
+
+
 def test_quarter_hour_steps_of_subhourly_hrrr(engine):
     """With a step for each quarter of an hour, each reads the field of its own time."""
     data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == "CONUS/HRRR_15min/hydrofabric")))

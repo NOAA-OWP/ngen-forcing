@@ -125,8 +125,8 @@ Specify how much (in minutes) of each input forcing is desires for each forecast
 - Example- ForecastInputHorizons: [60, 60]
 
 ### ForecastInputOffsets
-This option is for applying an offset to input forcings to use a different forecasted interval. For example, a user may wish to use 4-5 hour forecasted fields from an NWP grid from one of their input forcings. In that instance the offset would be 4 hours, but 0 for other remaining forcings.
-- Example- ForecastInputOffsets: [0, 0]
+This option is for applying an offset to input forcings to use a different forecasted interval. For example, a user may wish to use 4-5 hour forecasted fields from an NWP grid from one of their input forcings. In that instance the offset would be 4 hours, but 0 for other remaining forcings. The offset is in minutes, and applies to forecast runs: they read the cycle that many minutes before RefcstBDateProc.
+- Example- ForecastInputOffsets: [0, 240]
 
 ### NWM_Geogrid
 This option is only for the NWM v3 retorspective forcing module option (27) that requires the geo_em_NWM_DOMAIN.nc file as input for the NextGen Forcings Engine to properly setup up the ESMF grid object for the NWM forcing files since that information is not readily available in the NWM v3 retrospective forcing files. 

@@ -93,6 +93,10 @@ class ForcingExtractionConfig:
     #: product's files, 0 where it runs on without them. None where the configuration gives none.
     input_mandatory: typing.Optional[list[int]] = None
     supp_precip_mandatory: typing.Optional[list[int]] = None
+    #: ForecastInputOffsets and SuppPcpInputOffsets, one value per product: minutes by which a forecast run
+    #: reads an earlier cycle. None where the configuration gives none.
+    fcst_input_offsets: typing.Optional[list[int]] = None
+    supp_input_offsets: typing.Optional[list[int]] = None
 
     def __post_init__(self) -> None:
         if self.region is not None:
@@ -139,11 +143,13 @@ class ForcingExtractionConfig:
             nwm_geogrid=data.get("NWM_Geogrid"),
             input_mandatory=_flags(data.get("InputMandatory")),
             supp_precip_mandatory=_flags(data.get("SuppPcpMandatory")),
+            fcst_input_offsets=_flags(data.get("ForecastInputOffsets")),
+            supp_input_offsets=_flags(data.get("SuppPcpInputOffsets")),
         )
 
 
 def _flags(value: typing.Any) -> typing.Optional[list[int]]:
-    """InputMandatory or SuppPcpMandatory as a list, or None if not given."""
+    """An option with a value for each product, such as InputMandatory, as a list, or None if not given."""
     if value is None:
         return None
     return list(value) if isinstance(value, list) else [value]
