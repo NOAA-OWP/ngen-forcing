@@ -166,7 +166,7 @@ def run_engine(engine, data, files):
         seconds = data.get("time_step_seconds", 3600)
         count = options.nFcsts if options.ana_flag else options.cycle_length_minutes * 60 // seconds
         end = parse_time(data["RefcstBDateProc"])
-        first = end - (count - 1) * HOUR if options.ana_flag else end + dt.timedelta(seconds=seconds)
+        first = end.replace(minute=0) - (count - 1) * HOUR if options.ana_flag else end + dt.timedelta(seconds=seconds)
         steps = []
         for i in range(count):  # BMI update(): the time is advanced, then the step is run
             engine.model.NWMv3_Forcing_Engine_model().run(
@@ -377,6 +377,22 @@ def test_opened_file_is_downloaded(results, path, product):
             if not any(matches(file, opened.replace("%FIELD%", "*")) for file in files):
                 missing[opened] = f"{step.time:%d/%H:%M}"
     assert missing == {}
+
+
+@pytest.mark.parametrize("name,look_back", [
+    ("Alaska/AnA", 120), ("Alaska/AnA", 180), ("Alaska/AnA", 240), ("Alaska/AnA", 1680),
+    ("Alaska/extended_AnA", 1440), ("Alaska/extended_AnA", 1920),
+])
+@pytest.mark.parametrize("minute", [0, 30])
+def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
+    """Runs of another LookBack, or that do not end on the hour, open downloaded HRRR files valid at each step."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric")))
+    for hour in range(24):
+        run = data | {"LookBack": look_back, "RefcstBDateProc": f"20230927{hour:02d}{minute:02d}"}
+        files = downloads(run)
+        steps = run_engine(engine, run, files)
+        assert steps and [valid_time(step.opened[0]) for step in steps] == [step.time for step in steps]
+        assert {step.opened[0] for step in steps} <= files
 
 
 @pytest.mark.parametrize("path,product", [p for p in parameters("rap", products=True) if p.id.endswith("/RAP")])

@@ -833,19 +833,23 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
     if config_options.ana_flag:
     # Alaska normal AnA lookback BMI setup
         if config_options.input_forcings[0] == 20:
-            # Anchor to the AnA reference hour (0h) and pick the 3-hourly cycle 6-8h prior.
-            ref_time = config_options.b_date_proc + datetime.timedelta(
-                minutes=config_options.look_back - config_options.output_freq
-            )
-            ref_hour = ref_time.replace(minute=0, second=0, microsecond=0)
-            current_hrrr_cycle = ref_hour - datetime.timedelta(
-                hours=(ref_hour.hour % 3) + 6
-            )
             # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
             valid_time = (
                 config_options.b_date_proc
                 + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
             ).replace(minute=0, second=0, microsecond=0)
+            # A window of up to 3 steps reads one 3-hourly cycle, 6-8h before its last hour (the AnA
+            # reference hour, 0h). In a longer one, each hour reads the cycle 6-8h before it, as in the
+            # extended AnA. HRRRAnADownloader (Forcing_Extraction_Scripts/sources/hrrr.py) does the same.
+            ref_hour = valid_time
+            if config_options.nFcsts <= 3:
+                ref_hour = (
+                    config_options.b_date_proc
+                    + datetime.timedelta(minutes=(config_options.nFcsts - 1) * config_options.fcst_freq)
+                ).replace(minute=0, second=0, microsecond=0)
+            current_hrrr_cycle = ref_hour - datetime.timedelta(
+                hours=(ref_hour.hour % 3) + 6
+            )
             current_hrrr_hour = int(
                 (valid_time - current_hrrr_cycle).total_seconds() // 3600
             )
