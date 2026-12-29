@@ -249,10 +249,10 @@ def test_rap_fetches_both_grib_types_without_forcing_id(tmp_path):
 
 
 @pytest.mark.parametrize("region,nest", [(Region.HAWAII, "hawaiinest"), (Region.PUERTO_RICO, "priconest")])
-def test_nam_ana_uses_covering_six_hour_cycle(tmp_path, region, nest):
-    urls = [u for _, u, _ in files(make((src.NAMNestAnADownloader, region), tmp_path, start=CYCLE.replace(hour=16)))]
-    assert urls[0].endswith(f"nam.{DAY}/nam.t12z.{nest}.hiresf01.tm00.grib2")
-    assert len(urls) == 6
+def test_nam_ana_uses_one_cycle_at_least_four_hours_old(tmp_path, region, nest):
+    downloader = make((src.NAMNestAnADownloader, region), tmp_path, start=CYCLE.replace(hour=16), lookback_hours=3)
+    assert [rel(path, tmp_path) for _, _, path in files(downloader)] == [  # 13Z, 14Z and 15Z
+        f"nam.{DAY}/nam.t06z.{nest}.hiresf{hour:02d}.tm00.grib2" for hour in (7, 8, 9)]
 
 
 # ----------------------------------------------------------------------------- paths read by the engine
@@ -302,7 +302,7 @@ def test_mrms_radar_only_and_precip_rate_paths(tmp_path):
     ((src.HiResWARWDownloader, Region.HAWAII), "hiresw.{day}/hiresw.t12z.arw_2p5km.f01.hi.grib2", "hiresw.{day}"),
     ((src.HiResWARWDownloader, Region.GUAM), "hiresw.{day}/hiresw.t12z.arw_2p5km.f01.guam.grib2", "hiresw.{day}"),
     ((src.NAMNestDownloader, Region.CONUS), "nam.{day}/nam.t12z.conusnest.hiresf01.tm00.grib2", "nam.{day}"),
-    ((src.NAMNestAnADownloader, Region.CONUS), "nam.{day}/nam.t12z.conusnest.hiresf01.tm00.grib2", "nam.{day}"),
+    ((src.NAMNestAnADownloader, Region.CONUS), "nam.{day}/nam.t06z.conusnest.hiresf06.tm00.grib2", "nam.{day}"),
     ((src.MRMSPrecipRateDownloader, Region.GUAM),
      "GUAM/PrecipRate_00.00/{day}/MRMS_PrecipRate_00.00_{day}-120000.grib2.gz", "{day}"),
     ((src.GFSDownloader, None), "gfs.{day}/12/atmos/gfs.t12z.sfluxgrbf001.grib2", "gfs.{day}/12/atmos"),
@@ -311,7 +311,7 @@ def test_mrms_radar_only_and_precip_rate_paths(tmp_path):
     ((src.RAPDownloader, Region.ALASKA), "rap.{day}/rap.t12z.awp242f00.grib2", "rap.{day}"),
     ((src.RAPDownloader, Region.HAWAII), "rap.{day}/rap.t12z.awp243f00.grib2", "rap.{day}"),
     ((src.RAPAnADownloader, Region.PUERTO_RICO), "rap.{day}/rap.t12z.awp200f01.grib2", "rap.{day}"),
-    ((src.NAMNestAnADownloader, Region.ALASKA), "nam.{day}/nam.t12z.alaskanest.hiresf01.tm00.grib2", "nam.{day}"),
+    ((src.NAMNestAnADownloader, Region.ALASKA), "nam.{day}/nam.t06z.alaskanest.hiresf06.tm00.grib2", "nam.{day}"),
     ((src.NBMAnADownloader, Region.ALASKA), "blend.{day}/12/core/blend.t12z.core.f001.ak.grib2", "blend.{day}/12/core"),
     ((src.NBMAnADownloader, Region.CONUS), "blend.{day}/12/core/blend.t12z.core.f001.co.grib2", "blend.{day}/12/core"),
     ((src.MRMSRadarOnlyDownloader, Region.PUERTO_RICO),

@@ -7,7 +7,12 @@ import typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import (
+    DataSource,
+    ForecastDownloader,
+    ProcessedHoursDownloader,
+    Region,
+)
 
 __all__ = ["NAMNestDownloader", "NAMNestAnADownloader"]
 
@@ -77,21 +82,28 @@ class NAMNestDownloader(_NAMNestBase):
         return self._url_and_name(d_start, forecast_hour)
 
 
-class NAMNestAnADownloader(_NAMNestBase):
-    """NAM nest AnA: forecast hours 1-6 of the 00/06/12/18Z cycle covering each hour."""
+class NAMNestAnADownloader(_NAMNestBase, ProcessedHoursDownloader):
+    """
+    Downloader for the NAM nest forecast hours an Analysis and Assimilation (AnA) run reads.
+
+    The window is the hours the run processes. As in find_nam_nest_neighbors (core/time_handling.py) and
+    the operational NWM, all are read from one cycle: the last one at least 4 hours before the first hour.
+    """
 
     MODE = "AnA"
 
-    @staticmethod
-    def nam_cycle(d_start: datetime) -> datetime:
-        """Return the 00/06/12/18Z NAM cycle that covers d_start."""
-        return d_start - timedelta(hours=d_start.hour % 6)
+    @classmethod
+    def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
+        return 3, cls.default_cleanback, 0
 
-    def get_download_targets(self, d_start: datetime) -> list[typing.Any]:
-        return list(range(1, 7))
+    def reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+        first = hours[0].replace(minute=0, second=0, microsecond=0)
+        cycle = first - timedelta(hours=first.hour % 6 + (6 if first.hour % 6 < 4 else 0))
+        for hour in hours:
+            yield cycle, (hour - cycle) // timedelta(hours=1)
 
     def build_output_dir(self, d_start: datetime, ens_number: str) -> str:
-        return os.path.join(str(self.out_dir), f"nam.{self.nam_cycle(d_start).strftime('%Y%m%d')}")
+        return os.path.join(str(self.out_dir), f"nam.{d_start.strftime('%Y%m%d')}")
 
     def build_file_url_and_name(self, d_start: datetime, target: typing.Any, ens_number: str) -> tuple[str, str]:
-        return self._url_and_name(self.nam_cycle(d_start), target)
+        return self._url_and_name(d_start, target)

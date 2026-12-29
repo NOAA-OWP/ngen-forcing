@@ -7,7 +7,12 @@ import typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import DataSource, ForecastDownloader, Region
+from Forcing_Extraction_Scripts.forecast_download_base import (
+    DataSource,
+    ForecastDownloader,
+    ProcessedHoursDownloader,
+    Region,
+)
 
 __all__ = [
     "HRRRDownloader",
@@ -91,7 +96,7 @@ class HRRRDownloader(_HRRRBase):
         return range(0, 49) if d_start.hour % 6 == 0 else range(0, 19)
 
 
-class HRRRAnADownloader(_HRRRBase):
+class HRRRAnADownloader(_HRRRBase, ProcessedHoursDownloader):
     """
     Downloader for the HRRR surface forecast hours an Analysis and Assimilation (AnA) run reads.
 
@@ -105,13 +110,17 @@ class HRRRAnADownloader(_HRRRBase):
     MODE = "AnA"
 
     @classmethod
+    def takes_processed_hours(cls, region: Region | None) -> bool:
+        return region is Region.ALASKA
+
+    @classmethod
     def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
         if region is Region.ALASKA:
             # Match a standard 3-hour Alaska AnA window (no forecast lagback).
             return 3, cls.default_cleanback, 0
         return super().window_defaults(region)
 
-    def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+    def reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
         """Yield ``(cycle, forecast_hour)`` pairs matching the NCAR deck."""
         if len(hours) <= 3:
             cycle = alaska_cycle(hours[-1])
@@ -122,28 +131,9 @@ class HRRRAnADownloader(_HRRRBase):
                 cycle = alaska_cycle(hour)
                 yield cycle, (hour - cycle) // timedelta(hours=1)
 
-    def _alaska_targets(self) -> dict[datetime, list[int]]:
-        hours = [d for _, d in super()._window()]
-        targets: dict[datetime, set[int]] = {}
-        for cycle, fh in (self._alaska_reads(hours) if hours else ()):
-            targets.setdefault(cycle, set()).add(fh)
-        return {cycle: sorted(found) for cycle, found in sorted(targets.items())}
-
-    def _window(self) -> typing.Iterator[tuple[int, datetime]]:
-        if self.region is not Region.ALASKA:
-            yield from super()._window()
-            return
-        for cycle in self._alaska_targets():
-            yield (self.start_time - cycle) // timedelta(hours=1), cycle
-
-    def _protected_cycles(self) -> typing.Iterator[datetime]:
-        if self.region is Region.ALASKA:
-            yield from self._alaska_targets()
-        yield from super()._protected_cycles()
-
     def get_download_targets(self, d_start):
-        if self.region is Region.ALASKA:
-            return self._alaska_targets().get(d_start, [])
+        if self.takes_processed_hours(self.region):
+            return super().get_download_targets(d_start)
         return list(self.domain.ana_hours)
 
 
@@ -162,7 +152,7 @@ class HRRRExtAnADownloader(HRRRAnADownloader):
         # 28 hours; its extended AnA reads HRRRAnADownloader's files, like its regular one.
         return 32, cls.default_cleanback, 0
 
-    def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+    def reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
         for hour in hours:
             cycle = alaska_cycle(hour)
             yield cycle, (hour - cycle) // timedelta(hours=1)

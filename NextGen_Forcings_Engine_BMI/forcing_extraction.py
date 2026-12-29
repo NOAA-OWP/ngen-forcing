@@ -291,8 +291,8 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         max_forecast_hour = None
 
     options: dict[str, typing.Any] = {"local_layout": job.local_layout} if job.local_layout is not None else {}
-    if cfg.ana_flag == 1 and job.product.variant in sources.RUN_MODES:
-        # Alaska AnA and extended AnA: their downloaders take the hours the run processes as their window.
+    if cfg.ana_flag == 1 and job.downloader.takes_processed_hours(job.region):
+        # Alaska HRRR and the NAM nests: their downloaders take the hours the run processes as their window.
         begin, look_back_hours = engine_ana_steps(cfg)
         start_time = begin + timedelta(hours=look_back_hours)
 

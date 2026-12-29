@@ -421,6 +421,11 @@ class ForecastDownloader(ABC):
         return cls.probe_skip
 
     @classmethod
+    def takes_processed_hours(cls, region: Region | None) -> bool:
+        """Whether the window is the hours an AnA run processes, not the cycles to fetch (ProcessedHoursDownloader)."""
+        return False
+
+    @classmethod
     def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
         """Standalone defaults (lookback, cleanback, lagback) in hours for ``region``."""
         return cls.default_lookback, cls.default_cleanback, cls.default_lagback
@@ -1027,6 +1032,43 @@ class ForecastDownloader(ABC):
         level = logging.WARNING if (self.last_hour and self.subhourly_avg) or not self.mandatory else logging.ERROR
         LOG.log(level, "Not available after %d attempt(s): %s (%s)", attempts, url, last_error)
         return None
+
+
+class ProcessedHoursDownloader(ForecastDownloader, ABC):
+    """
+    An Analysis and Assimilation (AnA) downloader whose window is the hours the run processes, one per
+    step, oldest first. The files fetched are those of the earlier cycles that the engine reads for them.
+    """
+
+    @classmethod
+    def takes_processed_hours(cls, region: Region | None) -> bool:
+        return True
+
+    @abstractmethod
+    def reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
+        """Yield the (cycle, forecast hour) the engine reads for each of ``hours``."""
+
+    def _targets_by_cycle(self) -> dict[datetime, list[int]]:
+        hours = [d for _, d in super()._window()]
+        targets: dict[datetime, set[int]] = {}
+        for cycle, forecast_hour in (self.reads(hours) if hours else ()):
+            targets.setdefault(cycle, set()).add(forecast_hour)
+        return {cycle: sorted(found) for cycle, found in sorted(targets.items())}
+
+    def _window(self) -> typing.Iterator[tuple[int, datetime]]:
+        if not self.takes_processed_hours(self.region):
+            yield from super()._window()
+            return
+        for cycle in self._targets_by_cycle():
+            yield (self.start_time - cycle) // timedelta(hours=1), cycle
+
+    def _protected_cycles(self) -> typing.Iterator[datetime]:
+        if self.takes_processed_hours(self.region):
+            yield from self._targets_by_cycle()
+        yield from super()._protected_cycles()
+
+    def get_download_targets(self, d_start: datetime) -> list[typing.Any]:
+        return self._targets_by_cycle().get(d_start, [])
 
 
 class RunWindowDownloader(ForecastDownloader, ABC):

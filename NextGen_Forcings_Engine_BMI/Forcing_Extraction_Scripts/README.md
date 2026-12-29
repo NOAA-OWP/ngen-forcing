@@ -110,8 +110,8 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 |:---:|:---|:---|:---|
 | **5** | CONUS | HRRR f01 | `HRRRAnADownloader` |
 | **6** | CONUS | RAP f01 (`pgrb` and `bgrb`) | `RAPAnADownloader` |
-| **13** | Hawaii | NAM Nest Hawaii f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
-| **14** | Puerto Rico | NAM Nest Puerto Rico f01-f06 of the covering 6-hourly cycle | `NAMNestAnADownloader` |
+| **13** | Hawaii | NAM Nest Hawaii: from the last 6-hourly cycle at least 4 hours before the run's first hour, the forecast hour valid at each hour processed (f04-f11) | `NAMNestAnADownloader` |
+| **14** | Puerto Rico | NAM Nest Puerto Rico: from the last 6-hourly cycle at least 4 hours before the run's first hour, the forecast hour valid at each hour processed (f04-f11) | `NAMNestAnADownloader` |
 | **19** | Alaska | Alaska HRRR | `HRRRDownloader` |
 | **20** | Alaska | Alaska HRRR: from the 3-hourly cycle 6-8 hours before the run's last hour, the forecast hour valid at each hour processed (f04-f08); in a run of more than 3 hours, from the cycle 6-8 hours before each hour (f06-f08) | `HRRRAnADownloader` |
 | **22** | Alaska | Alaska HRRR: for each hour processed, the forecast hour valid then, from the 3-hourly cycle 6-8 hours before it (f06-f08) | `HRRRExtAnADownloader` |
@@ -131,7 +131,7 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
-> **Alaska AnA downloaders** (`HRRRAnADownloader` and `HRRRExtAnADownloader` for Alaska) take as their window the hours the AnA run processes (`--lookback` hours ending before `start_time`), and fetch the forecast hours of the earlier 3-hourly cycles that `find_ak_hrrr_neighbors` reads for them. `forcing_extraction.py` sets that window from `RefcstBDateProc` and `LookBack` as the engine does; on their own, they default to the operational lookbacks of 3 hours (AnA) and 32 hours (extended AnA).
+> **Alaska HRRR and NAM nest AnA downloaders** (`HRRRAnADownloader` and `HRRRExtAnADownloader` for Alaska, `NAMNestAnADownloader`) take as their window the hours the AnA run processes (`--lookback` hours ending before `start_time`), and fetch the forecast hours of the earlier cycles that `find_ak_hrrr_neighbors` and `find_nam_nest_neighbors` read for them. `forcing_extraction.py` sets that window from `RefcstBDateProc` and `LookBack` as the engine does; on their own, they default to the operational lookbacks of 3 hours (AnA) and 32 hours (Alaska extended AnA).
 
 A configuration that names an engine product without an entry for its run mode (for example `ERA5` with `AnAFlag: 1`, or `AORC[Alaska]`, which has no published source) is rejected before anything is downloaded, with every such product listed. The exceptions are `CustomHourly` and `MRMSLiquidWaterFraction`, whose files are supplied locally: they are left out of the downloads, with an `INFO` message. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
 

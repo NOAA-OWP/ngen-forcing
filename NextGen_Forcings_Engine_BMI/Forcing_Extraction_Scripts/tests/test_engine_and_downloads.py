@@ -43,7 +43,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 EXPECTED_FAILURES = [
     ("15-minute HRRR is stored in subhourly/, which the engine does not search", "time download",
      ["CONUS/HRRR_15min/*/HRRRSubhourly"]),
-    ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
     ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
      ["Alaska/Short_Range/*"]),
     ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
