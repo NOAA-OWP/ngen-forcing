@@ -1382,9 +1382,10 @@ class ConfigOptions:
                                                'of SuppPcp inputs ({}) in the configuration file, or '
                                                'supply a single threshold for all inputs'.format(
                             len(self.supp_pcp_max_hours), self.number_supp_pcp))
-            elif type(self.supp_pcp_max_hours) is float:
-                # Support 'classic' mode of single threshold
-                self.supp_pcp_max_hours = [self.supp_pcp_max_hours] * self.number_supp_pcp
+                # use_data_at_current_time is for all products.
+                if len(set(self.supp_pcp_max_hours)) > 1:
+                    err_handler.err_out_screen('SuppPcpMaxHours must be the same for every SuppPcp input.')
+                self.supp_pcp_max_hours = self.supp_pcp_max_hours[0] if self.supp_pcp_max_hours else None
 
             # Read in the SuppPcpInputOffsets options.
             try:

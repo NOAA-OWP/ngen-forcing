@@ -329,6 +329,18 @@ def test_engine_reads_configuration(engine, monkeypatch, path):
     read_config(engine, monkeypatch, configuration(path))
 
 
+@pytest.mark.parametrize("hours", [264, 264.0, [264]])
+def test_supplemental_precipitation_ends_at_its_maximum_hour(engine, monkeypatch, hours):
+    data = configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == "CONUS/GFS_13km/hydrofabric"))
+    options = read_config(engine, monkeypatch, data | {"SuppPcpMaxHours": hours})
+    options.current_fcst_cycle = start = parse_time(data["RefcstBDateProc"])
+    used = []
+    for hour in (264, 265):
+        options.current_output_date = start + hour * HOUR
+        used.append(options.use_data_at_current_time)
+    assert used == [True, False]
+
+
 @pytest.mark.parametrize("path", [p for p in parameters("label") if "Alaska/AORC" not in p.id])
 def test_output_has_the_time_of_the_step(results, path):
     for steps, _ in results(path):
