@@ -5,7 +5,7 @@ dependencies:
   - python>=3.10.0
   - geopandas
   - netCDF4
-  - pandas
+  - pandas>=2.0,<3
   - scipy
   - numpy 
   - shapely

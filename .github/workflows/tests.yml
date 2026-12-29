@@ -32,7 +32,7 @@ jobs:
       # Not requirements.txt: these tests do not need the engine's ESMF and MPI.
       # Tests of the optional formats are skipped without pandas, xarray, netCDF4, zarr and s3fs.
       - name: Install test dependencies
-        run: python -m pip install pytest requests pyyaml numpy pandas xarray netCDF4 zarr s3fs
+        run: python -m pip install pytest requests pyyaml numpy "pandas>=2.0,<3" xarray netCDF4 zarr s3fs
       # Offline: upstream servers are simulated, and the tests marked live are skipped.
       - name: Run tests
         working-directory: NextGen_Forcings_Engine_BMI
