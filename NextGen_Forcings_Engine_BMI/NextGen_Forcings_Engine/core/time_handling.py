@@ -2924,6 +2924,10 @@ def find_hourly_nbm_neighbors(supplemental_precip, config_options, d_current, mp
         240: 360
     }
 
+    # An AnA step is for the hour at its start, a step before d_current: read f001 of the cycle before it.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    d_current = d_current - ana_shift
+
     # First we need to find the nearest previous and next hour, which is
     # the previous/next NBM files we will be using.
     current_yr = d_current.year
@@ -2933,7 +2937,7 @@ def find_hourly_nbm_neighbors(supplemental_precip, config_options, d_current, mp
     current_min = d_current.minute
 
     # First find the current NBM forecast cycle that we are using.
-    current_nbm_cycle = config_options.current_fcst_cycle - \
+    current_nbm_cycle = config_options.current_fcst_cycle - ana_shift - \
         datetime.timedelta(seconds=supplemental_precip.userCycleOffset * 60.0)
 
     # if Alaska SR, shift to previous cycle and add 3 hours to forecast ('f') if using all NBM precip

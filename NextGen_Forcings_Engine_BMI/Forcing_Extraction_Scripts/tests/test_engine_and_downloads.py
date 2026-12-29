@@ -408,6 +408,7 @@ def test_quarter_hour_steps_of_subhourly_hrrr(engine):
 
 @pytest.mark.parametrize("name,precipitation", [
     ("CONUS/extended_AnA", "MRMSRadarOnly"), ("CONUS/extended_AnA", "MRMSMultiSensor"), ("Alaska/AnA", "MRMSMultiSensor"),
+    ("CONUS/extended_AnA", "NBM"), ("Alaska/AnA", "NBM"),
 ])
 def test_ana_with_other_precipitation(engine, name, precipitation):
     """Precipitation products of AnA runs that no shipped configuration has."""
