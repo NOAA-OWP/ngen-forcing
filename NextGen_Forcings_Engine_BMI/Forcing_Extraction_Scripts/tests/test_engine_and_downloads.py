@@ -41,9 +41,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
-     ["Alaska/Short_Range/*"]),
-    ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
     ("Alaska medium range is 16 days long, not 10", "operations", ["Alaska/Medium_Range/*"]),
 ]
 

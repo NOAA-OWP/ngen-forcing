@@ -255,6 +255,15 @@ def test_nam_ana_uses_one_cycle_at_least_four_hours_old(tmp_path, region, nest):
         f"nam.{DAY}/nam.t06z.{nest}.hiresf{hour:02d}.tm00.grib2" for hour in (7, 8, 9)]
 
 
+def test_nbm_cycles_and_hours(tmp_path):
+    alaska, conus = (make((src.NBMDownloader, region), tmp_path) for region in (Region.ALASKA, Region.CONUS))
+    assert [h for h in range(24) if alaska.should_process_hour(CYCLE.replace(hour=h))] == list(range(0, 24, 3))
+    assert [h for h in range(24) if conus.should_process_hour(CYCLE.replace(hour=h))] == [0, 6, 12, 18]
+    # As published: past f036, the files are for 00, 03, ... 21Z, and past 8 days for 00, 06, 12 and 18Z.
+    assert alaska.get_download_targets(CYCLE.replace(hour=6))[34:] == [35, 36, *range(39, 193, 3), *range(198, 265, 6)]
+    assert alaska.get_download_targets(CYCLE.replace(hour=3))[34:] == [35, 36, *range(39, 190, 3), *range(195, 262, 6)]
+
+
 # ----------------------------------------------------------------------------- paths read by the engine
 
 def test_mrms_multisensor_urls_and_layouts(tmp_path):

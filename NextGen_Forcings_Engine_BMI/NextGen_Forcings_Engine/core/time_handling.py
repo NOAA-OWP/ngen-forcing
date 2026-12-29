@@ -890,32 +890,19 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
         err_handler.check_program_status(config_options, mpi_config)
 
     else:
-        current_hrrr_cycle = config_options.current_fcst_cycle #- datetime.timedelta(seconds=input_forcings.userCycleOffset * 60.0)
-
-        # Map the native forecast hour to the shifted HRRR cycles
-        hrrr_cycle = (current_hrrr_cycle.hour // 3 * 3) - 3
-        if hrrr_cycle < 0:
-            hrrr_cycle += 24
-
-        # throw out the first 3 hours of the cycle
-        current_hrrr_hour = (current_hrrr_cycle.hour % 3) + 3
-
-        #current_hrrr_cycle -= datetime.timedelta(hours=current_hrrr_hour)
-
+        # The last 3-hourly cycle, less the user's offset. The operational NWM discards the first 3 hours
+        # of each cycle, with an offset of 180 minutes.
+        current_hrrr_cycle = config_options.current_fcst_cycle - \
+            datetime.timedelta(minutes=input_forcings.userCycleOffset)
+        current_hrrr_cycle -= datetime.timedelta(hours=current_hrrr_cycle.hour % 3)
 
         if current_hrrr_cycle.hour % 6 == 0:
             hrrr_horizon = 48
         else:
             hrrr_horizon = 18
 
-        # adjust horizon for this cycle
-        # max_hours = hrrr_horizon - current_hrrr_hour
-        # config_options.actual_output_steps = max_hours
-
         # Calculate the previous file to process.
-        min_since_last_output = (current_hrrr_hour * 60) % 60
-        if min_since_last_output == 0:
-            min_since_last_output = 60
+        min_since_last_output = 60
         prev_hrrr_date = d_current - datetime.timedelta(seconds=min_since_last_output * 60)
         input_forcings.fcst_date1 = prev_hrrr_date
         if min_since_last_output == 60:

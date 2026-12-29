@@ -113,7 +113,8 @@ SECOND_DIR_SRC: dict[ForcingProduct, tuple[Downloader, str]] = {
 #: published by MRMS). A configuration naming them is not an error; they are left out of the downloads.
 SUPPLIED_LOCALLY: frozenset[DataSource] = frozenset({DataSource.CUSTOM_HOURLY, DataSource.MRMS_LIQUID_WATER_FRACTION})
 
-HRRR_CONUS = _input("HRRR", CONUS)
+HRRR_ALASKA = _input("HRRR", ALASKA)
+NBM_ALASKA = _supp("NBM", ALASKA)
 #: Hourly MRMS MultiSensor QPE, which sub-hourly MRMS cycling also needs for bias correction.
 HOURLY_MRMS = _supp("MRMSMultiSensor", CONUS)
 
@@ -250,13 +251,17 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
 
 #: Sources of which a forecast run reads an earlier cycle, by the product's offset (core/time_handling.py).
 OFFSET_SOURCES: frozenset[DataSource] = frozenset({
-    DataSource.CFSV2, DataSource.GFS, DataSource.HRRR_SUBHOURLY, DataSource.NAM_NEST, DataSource.NBM, DataSource.RAP})
+    DataSource.CFSV2, DataSource.GFS, DataSource.HRRR, DataSource.HRRR_SUBHOURLY, DataSource.NAM_NEST, DataSource.NBM, DataSource.RAP})
 
 
 def forecast_cycle(cfg: ForcingExtractionConfig, job: ExtractionJob) -> datetime:
     """The cycle of a product that the engine reads in a forecast run."""
-    offset = job.offset if job.product.source in OFFSET_SOURCES or job.product == HRRR_CONUS else 0
-    return cfg.b_date_proc - timedelta(minutes=offset)
+    cycle = cfg.b_date_proc - timedelta(minutes=job.offset if job.product.source in OFFSET_SOURCES else 0)
+    if job.product == HRRR_ALASKA:
+        cycle -= timedelta(hours=cycle.hour % 3)
+    elif job.product == NBM_ALASKA and cfg.fcst_freq == 180:
+        cycle -= timedelta(hours=3)
+    return cycle
 
 
 def engine_ana_begin(cfg: ForcingExtractionConfig) -> datetime:

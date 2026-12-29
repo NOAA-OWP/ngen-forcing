@@ -110,7 +110,7 @@ Specify a lookback period in minutes to process data. This is required if you ar
 ### RefcstBDateProc
 If running an operational configuration in realtime or just using a retrospective dataset (NWM, AORC, ERA5), this will be the defined start date for the NextGen Forcing Engine BMI which is assumed to be the beginning of the forecast cycle (i.e. hour 0) or just the start date of the retrospective dataset. From there the first time step will be hour 1 from the start date specified here. If you're running an AnA configuration however, this variable becomes the end date of the simulation and the "LookBack" value specified above will be how far back you look in time for the AnA operational configuration.
 - Example- RefcstBDateProc: 202210071400
-- Operational cycles: a regular AnA runs every hour. An extended AnA runs once a day and ends at 16Z for CONUS and 20Z for Alaska; with the LookBack values above, both start at 13Z the day before.
+- Operational cycles: Alaska short range forecasts are 45 hours long at 03Z, 09Z, 15Z and 21Z, and 15 hours long at 00Z, 06Z, 12Z and 18Z. A regular AnA runs every hour. An extended AnA runs once a day and ends at 16Z for CONUS and 20Z for Alaska; with the LookBack values above, both start at 13Z the day before.
 
 ### ForecastFrequency
 Specify a forecast frequency in minutes. This value specifies how often to generate a set of forecast forcings. If generating hourly retrospective forcings, specify this value to be 60.
@@ -125,7 +125,7 @@ Specify how much (in minutes) of each input forcing is desires for each forecast
 - Example- ForecastInputHorizons: [60, 60]
 
 ### ForecastInputOffsets
-This option is for applying an offset to input forcings to use a different forecasted interval. For example, a user may wish to use 4-5 hour forecasted fields from an NWP grid from one of their input forcings. In that instance the offset would be 4 hours, but 0 for other remaining forcings. The offset is in minutes, and applies to forecast runs: they read the cycle that many minutes before RefcstBDateProc.
+This option is for applying an offset to input forcings to use a different forecasted interval. For example, a user may wish to use 4-5 hour forecasted fields from an NWP grid from one of their input forcings. In that instance the offset would be 4 hours, but 0 for other remaining forcings. The offset is in minutes, and applies to forecast runs: they read the cycle that many minutes before RefcstBDateProc. Operational Alaska short range forecasts, made every 3 hours, use 180 for HRRR, whose first 3 hours are discarded; with a ForecastFrequency of 180, their NBM precipitation is also of the cycle 3 hours before.
 - Example- ForecastInputOffsets: [0, 240]
 
 ### NWM_Geogrid
