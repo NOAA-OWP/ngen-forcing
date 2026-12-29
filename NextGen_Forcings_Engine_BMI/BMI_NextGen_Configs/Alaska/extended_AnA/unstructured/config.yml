@@ -15,7 +15,7 @@ Output: 0
 compressOutput: 0
 floatOutput: 0
 AnAFlag: 1
-LookBack : 1680
+LookBack : 1920
 RefcstBDateProc: "202309271700"
 ForecastFrequency: 60
 ForecastShift: 0

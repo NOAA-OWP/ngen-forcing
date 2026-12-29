@@ -105,6 +105,7 @@ If this is AnA run, set AnAFlag to 1, otherwise 0. Setting this flag will change
 ### LookBack
 Specify a lookback period in minutes to process data. This is required if you are only processing an AnA operational configuration. This value should specify how far back you need to look in time from your "RefcstBDateProc" start date that you specified. In this instance, that start date will be your actual end date. If no LookBack specified, please specify -9999.
 - Example- LookBack: 180
+- Operational values: 180 (3 hours) for a regular AnA; for an extended AnA, 1680 (28 hours) for CONUS and 1920 (32 hours) for Alaska.
 
 ### RefcstBDateProc
 If running an operational configuration in realtime or just using a retrospective dataset (NWM, AORC, ERA5), this will be the defined start date for the NextGen Forcing Engine BMI which is assumed to be the beginning of the forecast cycle (i.e. hour 0) or just the start date of the retrospective dataset. From there the first time step will be hour 1 from the start date specified here. If you're running an AnA configuration however, this variable becomes the end date of the simulation and the "LookBack" value specified above will be how far back you look in time for the AnA operational configuration.

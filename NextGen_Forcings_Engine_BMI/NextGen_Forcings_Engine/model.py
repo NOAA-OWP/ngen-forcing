@@ -77,7 +77,7 @@ class NWMv3_Forcing_Engine_model():
         if (ConfigOptions.ana_flag):
             # If we're in an AnA configuration, then must offset the BMI future
             # timestamp to account for the "lookback" period being properly iterated
-            # over between 3-28 hour look back time period and operation configuration
+            # over between 3-32 hour look back time period and operation configuration
             if(ConfigOptions.input_forcings[0] ==20 or ConfigOptions.input_forcings[0] ==22):
                 ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)
                 ConfigOptions.current_time = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)

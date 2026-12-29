@@ -131,7 +131,7 @@ Listed in `ANA_PRODUCTS`; an AnA run uses a source's AnA downloader where it has
 | **supp15** | Puerto Rico | NBM Puerto Rico f001 | `NBMAnADownloader` |
 | **supp16** | CONUS | MRMS 2-minute precipitation rate | `MRMSPrecipRateDownloader` |
 
-> **Alaska AnA downloaders** (`HRRRAnADownloader` and `HRRRExtAnADownloader` for Alaska) take as their window the hours the AnA run processes (`--lookback` hours ending before `start_time`), and fetch the forecast hours of the earlier 3-hourly cycles that `find_ak_hrrr_neighbors` reads for them. `forcing_extraction.py` sets that window from `RefcstBDateProc` and `LookBack` as the engine does.
+> **Alaska AnA downloaders** (`HRRRAnADownloader` and `HRRRExtAnADownloader` for Alaska) take as their window the hours the AnA run processes (`--lookback` hours ending before `start_time`), and fetch the forecast hours of the earlier 3-hourly cycles that `find_ak_hrrr_neighbors` reads for them. `forcing_extraction.py` sets that window from `RefcstBDateProc` and `LookBack` as the engine does; on their own, they default to the operational lookbacks of 3 hours (AnA) and 32 hours (extended AnA).
 
 A configuration that names an engine product without an entry for its run mode (for example `ERA5` with `AnAFlag: 1`, or `AORC[Alaska]`, which has no published source) is rejected before anything is downloaded, with every such product listed. The exceptions are `CustomHourly` and `MRMSLiquidWaterFraction`, whose files are supplied locally: they are left out of the downloads, with an `INFO` message. Numbers that are not engine products (for example `SuppPcp: [30]`) are rejected when the configuration is read.
 

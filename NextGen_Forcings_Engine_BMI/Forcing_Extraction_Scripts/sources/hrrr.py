@@ -158,8 +158,9 @@ class HRRRExtAnADownloader(HRRRAnADownloader):
 
     @classmethod
     def window_defaults(cls, region: Region | None) -> tuple[int, int, int]:
-        # Default to a 28-hour Alaska extended AnA window (no forecast lagback).
-        return 28, cls.default_cleanback, 0
+        # The 32-hour lookback of the operational Alaska extended AnA (no forecast lagback). CONUS's is
+        # 28 hours; its extended AnA reads HRRRAnADownloader's files, like its regular one.
+        return 32, cls.default_cleanback, 0
 
     def _alaska_reads(self, hours: list[datetime]) -> typing.Iterator[tuple[datetime, int]]:
         for hour in hours:

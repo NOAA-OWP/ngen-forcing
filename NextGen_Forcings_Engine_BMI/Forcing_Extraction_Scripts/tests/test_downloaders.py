@@ -877,6 +877,12 @@ def test_alaska_ana_downloader_standalone(tmp_path):
         f"hrrr.20230927/conus/hrrr.t{h}z.wrfsfcf01.grib2" for h in (16, 17)]
 
 
+def test_alaska_ana_downloaders_default_to_the_operational_lookback(tmp_path):
+    ana = src.HRRRAnADownloader.from_cli_args([str(tmp_path), START_ARG, "--region", "Alaska"])
+    extended = src.HRRRExtAnADownloader.from_cli_args([str(tmp_path), START_ARG])
+    assert (len(files(ana)), len(files(extended))) == (3, 32)
+
+
 # ----------------------------------------------------------------------------- products without a region
 
 def test_precip_flag_is_stored_as_the_engine_reads_it(tmp_path):
