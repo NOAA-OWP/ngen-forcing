@@ -293,6 +293,7 @@ def test_mrms_radar_only_and_precip_rate_paths(tmp_path):
 @pytest.mark.parametrize("source,url,local", [
     ((src.HRRRDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsfcf00.grib2", "hrrr.{day}/conus"),
     ((src.HRRRDownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t12z.wrfsfcf00.ak.grib2", "hrrr.{day}/alaska"),
+    ((src.HRRRAnADownloader, Region.ALASKA), "hrrr.{day}/alaska/hrrr.t06z.wrfsfcf06.ak.grib2", "hrrr.{day}/alaska"),
     ((src.HRRRSubhourlyDownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf00.grib2", "hrrr.{day}/subhourly"),
     ((src.HRRRSubhourlyAnADownloader, Region.CONUS), "hrrr.{day}/conus/hrrr.t12z.wrfsubhf01.grib2", "hrrr.{day}/subhourly"),
     ((src.NAMNestDownloader, Region.ALASKA), "nam.{day}/nam.t12z.alaskanest.hiresf01.tm00.grib2", "nam.{day}"),
@@ -863,6 +864,17 @@ def test_polite_session_spaces_requests_to_rate_limited_hosts(monkeypatch):
 def test_probe_picks_last_cycles_before_retirement(tmp_path):
     cycle = probe_sources.pick_cycle(NAM_AK, dt.datetime(2026, 11, 10, 12), 26, str(tmp_path))
     assert cycle == nam.RETIRED_AFTER
+
+
+def test_alaska_ana_downloader_standalone(tmp_path):
+    # The window is the hours the run processes: 15Z-17Z read the 09Z cycle.
+    downloader = make((src.HRRRAnADownloader, Region.ALASKA), tmp_path, start=dt.datetime(2023, 9, 27, 18),
+                      lookback_hours=3)
+    assert [rel(path, tmp_path) for _, _, path in files(downloader)] == [
+        f"hrrr.20230927/alaska/hrrr.t09z.wrfsfcf{h:02d}.ak.grib2" for h in (6, 7, 8)]
+    conus = make((src.HRRRAnADownloader, Region.CONUS), tmp_path, start=dt.datetime(2023, 9, 27, 18), lookback_hours=2)
+    assert [rel(path, tmp_path) for _, _, path in files(conus)] == [
+        f"hrrr.20230927/conus/hrrr.t{h}z.wrfsfcf01.grib2" for h in (16, 17)]
 
 
 # ----------------------------------------------------------------------------- products without a region

@@ -841,9 +841,10 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
             current_hrrr_cycle = ref_hour - datetime.timedelta(
                 hours=(ref_hour.hour % 3) + 6
             )
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
             valid_time = (
                 config_options.b_date_proc
-                + datetime.timedelta(seconds=float(config_options.future_time))
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
             ).replace(minute=0, second=0, microsecond=0)
             current_hrrr_hour = int(
                 (valid_time - current_hrrr_cycle).total_seconds() // 3600
@@ -852,9 +853,10 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
         # Alaska extended AnA lookback BMI setup
         elif config_options.input_forcings[0] == 22:
             # Pick the covering 3-hourly cycle (6-8h prior) per valid hour (yields f06-f08).
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
             valid_time = (
                 config_options.b_date_proc
-                + datetime.timedelta(seconds=float(config_options.future_time))
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
             ).replace(minute=0, second=0, microsecond=0)
             current_hrrr_cycle = valid_time - datetime.timedelta(
                 hours=(valid_time.hour % 3) + 6
