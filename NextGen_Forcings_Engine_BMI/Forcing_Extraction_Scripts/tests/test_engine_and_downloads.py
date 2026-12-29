@@ -51,9 +51,6 @@ EXPECTED_FAILURES = [
     ("either of the two RAP files is read, and only one has radiation", "rap", ["CONUS/*/RAP"]),
     ("15-minute HRRR is stored in subhourly/, which the engine does not search, and it stops",
      "label time download cycle rap", ["CONUS/HRRR_15min/*"]),
-    ("the extended AnA is not of an operational cycle", "operations", [
-        "Alaska/extended_AnA/*", "CONUS/extended_AnA/gridded_test", "CONUS/extended_AnA/hydrofabric",
-        "CONUS/extended_AnA/unstructured"]),
     ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
     ("MRMS is stored in MultiSensor_QPE_01H_Pass2_00.00, and read from MultiSensor_QPE_01H_Pass2", "download",
      ["*/MRMSMultiSensor"]),

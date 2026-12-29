@@ -110,6 +110,7 @@ Specify a lookback period in minutes to process data. This is required if you ar
 ### RefcstBDateProc
 If running an operational configuration in realtime or just using a retrospective dataset (NWM, AORC, ERA5), this will be the defined start date for the NextGen Forcing Engine BMI which is assumed to be the beginning of the forecast cycle (i.e. hour 0) or just the start date of the retrospective dataset. From there the first time step will be hour 1 from the start date specified here. If you're running an AnA configuration however, this variable becomes the end date of the simulation and the "LookBack" value specified above will be how far back you look in time for the AnA operational configuration.
 - Example- RefcstBDateProc: 202210071400
+- Operational cycles: a regular AnA runs every hour. An extended AnA runs once a day and ends at 16Z for CONUS and 20Z for Alaska; with the LookBack values above, both start at 13Z the day before.
 
 ### ForecastFrequency
 Specify a forecast frequency in minutes. This value specifies how often to generate a set of forecast forcings. If generating hourly retrospective forcings, specify this value to be 60.
