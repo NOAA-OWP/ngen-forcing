@@ -9314,14 +9314,11 @@ def calculate_weights(id_tmp, force_count, input_forcings, config_options, mpi_c
     weight_file = None
     weight_file_elem = None
     if config_options.weightsDir is not None:
-        grid_key = input_forcings.productName
-        if(config_options.grid_type == "gridded"):
-            weight_file = os.path.join(config_options.weightsDir, "ESMF_weight_{}_b{}.nc4".format(grid_key, border))
-        elif(config_options.grid_type == "unstructured"):
-            weight_file = os.path.join(config_options.weightsDir, "ESMF_weight_{}_b{}.nc4".format(grid_key, border))
-            weight_file_elem = os.path.join(config_options.weightsDir, "ESMF_weight_{}_b{}_elem.nc4".format(grid_key, border))
-        elif(config_options.grid_type == "hydrofabric"):
-            weight_file = os.path.join(config_options.weightsDir, "ESMF_weight_{}_b{}.nc4".format(grid_key, border))
+        # Older filenames do not identify the method used to generate the weights.
+        weight_name = f"ESMF_weight_{input_forcings.productName}_b{border}_r{input_forcings.regridOpt}"
+        weight_file = os.path.join(config_options.weightsDir, f"{weight_name}.nc4")
+        if config_options.grid_type == "unstructured":
+            weight_file_elem = os.path.join(config_options.weightsDir, f"{weight_name}_elem.nc4")
 
         # check if file exists:
         if (os.path.exists(weight_file)):

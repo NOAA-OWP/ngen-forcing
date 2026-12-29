@@ -18,4 +18,4 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
-- Nothing.
+- Keep ESMF weights for different interpolation methods in separate files.
