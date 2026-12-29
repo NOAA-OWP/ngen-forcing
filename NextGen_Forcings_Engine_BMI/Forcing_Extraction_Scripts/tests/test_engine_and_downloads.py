@@ -44,8 +44,6 @@ EXPECTED_FAILURES = [
     ("15-minute HRRR is stored in subhourly/, which the engine does not search", "time download",
      ["CONUS/HRRR_15min/*/HRRRSubhourly"]),
     ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
-    ("MRMS is stored in MultiSensor_QPE_01H_Pass2_00.00, and read from MultiSensor_QPE_01H_Pass2", "download",
-     ["*/MRMSMultiSensor"]),
     ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
      ["Alaska/Short_Range/*"]),
     ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
@@ -383,6 +381,19 @@ def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
         steps = run_engine(engine, run, files)
         assert steps and [valid_time(step.opened[0]) for step in steps] == [step.time for step in steps]
         assert {step.opened[0] for step in steps} <= files
+
+
+@pytest.mark.parametrize("name,precipitation", [
+    ("CONUS/extended_AnA", "MRMSRadarOnly"), ("CONUS/extended_AnA", "MRMSMultiSensor"), ("Alaska/AnA", "MRMSMultiSensor"),
+])
+def test_ana_with_other_precipitation(engine, name, precipitation):
+    """Precipitation products of AnA runs that no shipped configuration has."""
+    data = configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric"))
+    data = in_directories(data | {"SuppPcp": [precipitation], "SuppPcpDirectories": ["/x"]})
+    files = downloads(data)
+    steps = run_engine(engine, data, files)
+    assert [valid_time(step.opened[-1]) for step in steps] == [step.time for step in steps]
+    assert {step.opened[-1] for step in steps} <= files
 
 
 @pytest.mark.parametrize("grid", ["gridded_test", "hydrofabric", "unstructured"])

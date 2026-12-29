@@ -1960,53 +1960,21 @@ def find_hourly_mrms_radar_neighbors(supplemental_precip, config_options, d_curr
     #supplemental_precip.pcp_date2 = next_mrms_date
     supplemental_precip.pcp_date2 = prev_mrms_date
 
-    # Calculate expected file paths.
+    # Calculate expected file paths, as the extraction stores them.
+    gz_ext = '' if supplemental_precip.fileType == NETCDF else '.gz'
+
+    def mrms_path(product, directory, date):
+        return f"{supplemental_precip.inDir}/{directory}/MRMS_{product}_{date.strftime('%Y%m%d-%H')}0000" \
+               f"{supplemental_precip.file_ext}{gz_ext}"
+
     if supplemental_precip.keyValue == 1:
-        tmp_file1 = supplemental_precip.inDir + "/RadarOnly_QPE/" + \
-            "MRMS_RadarOnly_QPE_01H_00.00_" + \
-            supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-            "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-            "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/RadarOnly_QPE/" + \
-            "MRMS_RadarOnly_QPE_01H_00.00_" + \
-            supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-            "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-            "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-
-    elif supplemental_precip.keyValue == 2:
-        tmp_file1 = supplemental_precip.inDir + "/GaugeCorr_QPE/" + \
-                   "GaugeCorr_QPE_01H_00.00_" + \
-                   supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                   "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                   "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/GaugeCorr_QPE/" + \
-                   "GaugeCorr_QPE_01H_00.00_" + \
-                   supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                   "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                   "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-
-    elif supplemental_precip.keyValue == 5 or supplemental_precip.keyValue == 6:
-        tmp_file1 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass1/" + \
-                    "MRMS_MultiSensor_QPE_01H_Pass1_00.00_" + \
-                    supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass2/" + \
-                    "MRMS_MultiSensor_QPE_01H_Pass2_00.00_" + \
-                    supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-    elif supplemental_precip.keyValue == 10:
-        tmp_file1 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass1/" + \
-                    "MultiSensor_QPE_01H_Pass1_00.00_" + \
-                    supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass2/" + \
-                    "MultiSensor_QPE_01H_Pass2_00.00_" + \
-                    supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
+        product = "RadarOnly_QPE_01H_00.00"
+        tmp_file1, tmp_file2 = (mrms_path(product, f"CONUS/{product}/{date.strftime('%Y%m%d')}", date)
+                                for date in (supplemental_precip.pcp_date1, supplemental_precip.pcp_date2))
+    elif supplemental_precip.keyValue in [2, 5, 6, 10]:
+        tmp_file1, tmp_file2 = (mrms_path(product, product, date) for product, date in (
+            ("MultiSensor_QPE_01H_Pass1_00.00", supplemental_precip.pcp_date1),
+            ("MultiSensor_QPE_01H_Pass2_00.00", supplemental_precip.pcp_date2)))
     else:
         tmp_file1 = tmp_file2 = ""
 
@@ -2097,7 +2065,7 @@ def find_hourly_mrms_radar_neighbors(supplemental_precip, config_options, d_curr
 
     # Ensure we have the necessary new file
     if mpi_config.rank == 0:
-        if not os.path.isfile(supplemental_precip.file_in2) and (supplemental_precip.keyValue == 5 or supplemental_precip.keyValue == 6):
+        if not os.path.isfile(supplemental_precip.file_in2) and supplemental_precip.keyValue in [2, 5, 6, 10]:
             config_options.statusMsg = "MRMS file {} not found, will attempt to use {} instead.".format(
                     supplemental_precip.file_in2, supplemental_precip.file_in1)
             err_handler.log_warning(config_options, mpi_config)
