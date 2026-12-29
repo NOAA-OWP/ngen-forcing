@@ -41,10 +41,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("Alaska AnA times are set two hours before the end of a step, not one", "label",
-     ["Alaska/AnA/*", "Alaska/extended_AnA/*"]),
-    ("Alaska AnA reads the precipitation of the hour before, for the same reason", "time download",
-     ["Alaska/AnA/*/StageIV", "Alaska/extended_AnA/*/StageIV"]),
     ("CONUS AnA looks for RAP and HRRR files valid an hour late, which are not downloaded, and stops",
      "label time download cycle rap", ["CONUS/extended_AnA/*"]),
     ("Hawaii and Puerto Rico AnA read NAM files valid an hour late", "time", ["*/extended_AnA/*/NAMNest"]),
