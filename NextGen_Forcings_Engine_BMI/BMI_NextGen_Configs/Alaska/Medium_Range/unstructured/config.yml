@@ -8,8 +8,8 @@ InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/G
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]
 OutputFrequency: 60
-SubOutputHour: 120
-SubOutFreq: 180
+SubOutputHour: 0
+SubOutFreq: 0
 ScratchDir: "./Unit_Test_Output/Medium_range"
 Output: 0
 compressOutput: 0
@@ -19,7 +19,7 @@ LookBack : -9999
 RefcstBDateProc: "202407310600"
 ForecastFrequency: 360
 ForecastShift: 0
-ForecastInputHorizons: [23040]
+ForecastInputHorizons: [14400]
 ForecastInputOffsets: [0]
 GeogridIn: "/scratch2/NCEPDEV/ohd/Jason.Ducker/NextGen_Domains_to_ESMF_Mesh/Coastal_Mesh_to_ESMF_Mesh/ESMF_Mesh_Output/SCHISM_Alaska_ESMF_Mesh.nc"
 SpatialMetaIn: ""
