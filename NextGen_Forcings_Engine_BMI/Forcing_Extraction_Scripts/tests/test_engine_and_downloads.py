@@ -41,9 +41,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("CONUS AnA looks for RAP and HRRR files valid an hour late, which are not downloaded, and stops",
-     "label time download cycle rap", ["CONUS/extended_AnA/*"]),
-    ("Hawaii and Puerto Rico AnA read NAM files valid an hour late", "time", ["*/extended_AnA/*/NAMNest"]),
     ("either of the two RAP files is read, and only one has radiation", "rap", ["CONUS/*/RAP"]),
     ("15-minute HRRR is stored in subhourly/, which the engine does not search, and it stops",
      "label time download cycle rap", ["CONUS/HRRR_15min/*"]),

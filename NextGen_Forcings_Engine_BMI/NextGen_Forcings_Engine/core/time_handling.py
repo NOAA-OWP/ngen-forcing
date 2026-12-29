@@ -1515,13 +1515,12 @@ def find_nam_nest_neighbors(input_forcings, config_options, d_current, mpi_confi
     err_handler.check_program_status(config_options, mpi_config)
 
     # Calculate the output forecast hours needed based on the prev/next dates.
-    dt_tmp = next_nam_nest_date - current_nam_nest_cycle
+    # An AnA step is for the hour at its start, a step before d_current: read the file valid then.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    dt_tmp = next_nam_nest_date - ana_shift - current_nam_nest_cycle
     next_nam_nest_forecast_hour = int(dt_tmp.days*24.0) + int(dt_tmp.seconds/3600.0)
-    #if config_options.ana_flag:
-    #    next_nam_nest_forecast_hour -= 1    # for analysis vs forecast
-
     input_forcings.fcst_hour2 = next_nam_nest_forecast_hour
-    dt_tmp = prev_nam_nest_date - current_nam_nest_cycle
+    dt_tmp = prev_nam_nest_date - ana_shift - current_nam_nest_cycle
     prev_nam_nest_forecast_hour = int(dt_tmp.days*24.0) + int(dt_tmp.seconds/3600.0)
 
     input_forcings.fcst_hour1 = prev_nam_nest_forecast_hour
@@ -3351,7 +3350,9 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
         min_until_next_output = input_forcings.cycleFreq - min_since_last_output
     next_input_date = d_current + datetime.timedelta(seconds=min_until_next_output * 60)
     input_forcings.fcst_date2 = next_input_date
-    dt_tmp = next_input_date - current_input_cycle
+    # An AnA step is for the hour at its start, a step before d_current: read the file valid then.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    dt_tmp = next_input_date - ana_shift - current_input_cycle
     next_input_forecast_hour = int(dt_tmp.days * 24.0) + int(dt_tmp.seconds / 3600.0)
     input_forcings.fcst_hour2 = next_input_forecast_hour
     if next_input_forecast_hour == 0:
@@ -3369,7 +3370,7 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
         else:
             next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / 60.0)%60
         input_forcings.fcst_min2 = next_input_forecast_min
-    dt_tmp = prev_input_date - current_input_cycle
+    dt_tmp = prev_input_date - ana_shift - current_input_cycle
     prev_input_forecast_hour = int(dt_tmp.days * 24.0) + int(dt_tmp.seconds / 3600.0)
     input_forcings.fcst_hour1 = prev_input_forecast_hour
     if prev_input_forecast_hour == 0:
