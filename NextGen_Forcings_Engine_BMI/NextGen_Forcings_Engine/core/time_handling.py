@@ -3275,7 +3275,7 @@ def find_hourly_mrms_precip_flag(supplemental_precip, config_options, d_current,
 def find_input_file(input_forcings, cycle, forecast_hour):
     """
     Function to find the file of a RAP or HRRR cycle and forecast hour, in its dated directory or the
-    conus directory in that.
+    conus directory in that, or, for sub-hourly HRRR, the subhourly directory.
     :param input_forcings:
     :param cycle:
     :param forecast_hour:
@@ -3283,7 +3283,8 @@ def find_input_file(input_forcings, cycle, forecast_hour):
     """
     name = f"*{cycle.strftime('%H')}z*{str(forecast_hour).zfill(2)}.grib2"
     directory = f"{input_forcings.inDir}/*.{cycle.strftime('%Y%m%d')}"
-    files = sorted(glob.glob(f"{directory}/{name}") + glob.glob(f"{directory}/conus/{name}"))
+    subdirectory = "subhourly" if 0 < input_forcings.cycleFreq < 60 else "conus"
+    files = sorted(glob.glob(f"{directory}/{name}") + glob.glob(f"{directory}/{subdirectory}/{name}"))
     if not files:
         return f"{directory}/{name}"
     # The RAP 13 km grid has two files per forecast hour: bgrb, with every field used here, and pgrb,
@@ -3344,27 +3345,18 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     input_forcings.fcst_hour2 = next_input_forecast_hour
     if next_input_forecast_hour == 0:
         next_input_forecast_hour = 1
-    hr_flag = 0
-
+    # A sub-hourly file has the fields of the hour that ends at its forecast hour: f02, minutes 75 to 120.
     if 0 < input_forcings.cycleFreq % 60 < 60:
-        if(next_input_forecast_hour>1 and next_input_date.minute == 0):
-            next_input_forecast_hour = next_input_forecast_hour - 1
-            hr_flag = 1
-        if(int(dt_tmp.seconds / 60.0)%60 == 0) and hr_flag == 1:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / (60.0 * (next_input_forecast_hour+1)))
-        elif(int(dt_tmp.seconds / 60.0)%60 == 0) and next_input_forecast_hour == 1:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / (60.0 * next_input_forecast_hour))
-        else:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / 60.0)%60
-        input_forcings.fcst_min2 = next_input_forecast_min
+        input_forcings.fcst_min2 = int(dt_tmp.total_seconds() // 60)
+        next_input_forecast_hour = max(math.ceil(input_forcings.fcst_min2 / 60), 1)
     dt_tmp = prev_input_date - ana_shift - current_input_cycle
     prev_input_forecast_hour = int(dt_tmp.days * 24.0) + int(dt_tmp.seconds / 3600.0)
     input_forcings.fcst_hour1 = prev_input_forecast_hour
     if prev_input_forecast_hour == 0:
         prev_input_forecast_hour = 1
     if 0 < input_forcings.cycleFreq % 60 < 60:
-        prev_input_forecast_min = (prev_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / 60.0)%60
-        input_forcings.fcst_min1 = prev_input_forecast_min
+        input_forcings.fcst_min1 = int(dt_tmp.total_seconds() // 60)
+        prev_input_forecast_hour = max(math.ceil(input_forcings.fcst_min1 / 60), 1)
 
     err_handler.check_program_status(config_options, mpi_config)
     # Calculate expected file paths.

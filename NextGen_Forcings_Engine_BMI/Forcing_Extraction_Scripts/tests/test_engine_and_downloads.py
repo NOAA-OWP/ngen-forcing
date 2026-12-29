@@ -41,8 +41,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("15-minute HRRR is stored in subhourly/, which the engine does not search", "time download",
-     ["CONUS/HRRR_15min/*/HRRRSubhourly"]),
     ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
      ["Alaska/Short_Range/*"]),
     ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
@@ -380,6 +378,18 @@ def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
         steps = run_engine(engine, run, files)
         assert steps and [valid_time(step.opened[0]) for step in steps] == [step.time for step in steps]
         assert {step.opened[0] for step in steps} <= files
+
+
+def test_quarter_hour_steps_of_subhourly_hrrr(engine):
+    """With a step for each quarter of an hour, each reads the field of its own time."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == "CONUS/HRRR_15min/hydrofabric")))
+    files = downloads(data)
+    steps = run_engine(engine, data | {"time_step_seconds": 900}, files)
+    start, hrrr = parse_time(data["RefcstBDateProc"]), data["InputForcings"].index("HRRRSubhourly")
+    assert [step.minutes[hrrr] for step in steps] == [15 * (i + 1) for i in range(48)]
+    assert [step.label for step in steps] == [start + dt.timedelta(minutes=step.minutes[hrrr]) for step in steps]
+    assert [cycle_and_lead(step.opened[hrrr])[1] for step in steps] == [i // 4 + 1 for i in range(48)]
+    assert {step.opened[hrrr] for step in steps} <= files
 
 
 @pytest.mark.parametrize("name,precipitation", [
