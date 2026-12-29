@@ -209,6 +209,8 @@ Specify a border width (in grid cells) to ignore for each input dataset. NOTE: g
 Choose regridding options for each input forcing files being used. Options available are: 1 - ESMF Bilinear, 2 - ESMF Nearest Neighbor, 3 - ESMF Conservative Bilinear
 - Example- RegridOpt: [1,1]
 
+The engine caches weights in `RegridWeightsDir`, which defaults to `ScratchDir` when omitted. Each interpolation method has its own weight files. The first run with each method regenerates weights because older filenames do not identify the method. The older files stay in place. Use separate directories for different source grids or destination meshes.
+
 ### ForcingTemporalInterpolation
 Specify an temporal interpolation for the forcing variables. Interpolation will be done between the two neighboring input forcing states that exist. If only one nearest state exist (I.E. only a state forward in time, or behind), then that state will be used as a "nearest neighbor". NOTE - All input options here must be of the same length of the input forcing number. Also note all temporal interpolation occurs BEFORE downscaling and bias correction. 0 - No temporal interpolation. 1 - Nearest Neighbor, 2 - Linear weighted,  average
 - Example- ForcingTemporalInterpolation: [0,0]
