@@ -120,7 +120,7 @@ class ConfigOptions:
         self.rqiMethod = None
         self.rqiThresh = 1.0
         self.globalNdv = -9999.0
-        self.d_program_init = datetime.datetime.utcnow()
+        self.d_program_init = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
         self.errFlag = 0
         self.nwmVersion = None
         self.nwmConfig = None

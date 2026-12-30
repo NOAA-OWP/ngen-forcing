@@ -22,7 +22,7 @@ def calculate_lookback_window(config_options):
     """
     # First calculate the current time in UTC.
     if config_options.realtime_flag:
-        d_current_utc = datetime.datetime.utcnow()
+        d_current_utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     else:
         d_current_utc = config_options.b_date_proc
 
