@@ -8,8 +8,8 @@ InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/G
 InputForcingTypes: ["GRIB2"]
 InputMandatory: [1]
 OutputFrequency: 60
-SubOutputHour: 120
-SubOutFreq: 180
+SubOutputHour: 0
+SubOutFreq: 0
 ScratchDir: "./Unit_Test_Output/Medium_range"
 Output: 0
 compressOutput: 0
@@ -19,7 +19,7 @@ LookBack : -9999
 RefcstBDateProc: "202407160000"
 ForecastFrequency: 360
 ForecastShift: 0
-ForecastInputHorizons: [23040]
+ForecastInputHorizons: [14400]
 ForecastInputOffsets: [0]
 GeogridIn: "/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/domain_alaska/geo_em_AK.nc"
 SpatialMetaIn: "/scratch2/NCEPDEV/ohd/Jason.Ducker/NWMv3.0_config/parm/domain_alaska/GEOGRID_LDASOUT_Spatial_Metadata_AK.nc"

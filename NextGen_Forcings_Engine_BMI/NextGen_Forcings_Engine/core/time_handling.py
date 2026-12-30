@@ -832,63 +832,42 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
 
     if config_options.ana_flag:
     # Alaska normal AnA lookback BMI setup
-        if(config_options.input_forcings[0] ==20):
-            current_hrrr_cycle = config_options.b_date_proc
-            if(current_hrrr_cycle.hour in [0,1,2]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,18)
-            elif(current_hrrr_cycle.hour in [3,4,5]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,21)
-            elif(current_hrrr_cycle.hour in [6,7,8]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,0)
-            elif(current_hrrr_cycle.hour in [9,10,11]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,3)
-            elif(current_hrrr_cycle.hour in [12,13,14]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,6)
-            elif(current_hrrr_cycle.hour in [15,16,17]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,9)
-            elif(current_hrrr_cycle.hour in [18,19,20]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,12)
-            elif(current_hrrr_cycle.hour in [21,22,23]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,15)
-
-            shift = current_hrrr_cycle.hour % 3
-            if shift == 0:
-                current_hrrr_hour = int(4 + (config_options.future_time/3600)-1)
-            elif shift == 1:
-                current_hrrr_hour = int(5 + (config_options.future_time/3600)-1)
-            else:
-                current_hrrr_hour = int(6 + (config_options.future_time/3600)-1)
+        if config_options.input_forcings[0] == 20:
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
+            valid_time = (
+                config_options.b_date_proc
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
+            ).replace(minute=0, second=0, microsecond=0)
+            # A window of up to 3 steps reads one 3-hourly cycle, 6-8h before its last hour (the AnA
+            # reference hour, 0h). In a longer one, each hour reads the cycle 6-8h before it, as in the
+            # extended AnA. HRRRAnADownloader (Forcing_Extraction_Scripts/sources/hrrr.py) does the same.
+            ref_hour = valid_time
+            if config_options.nFcsts <= 3:
+                ref_hour = (
+                    config_options.b_date_proc
+                    + datetime.timedelta(minutes=(config_options.nFcsts - 1) * config_options.fcst_freq)
+                ).replace(minute=0, second=0, microsecond=0)
+            current_hrrr_cycle = ref_hour - datetime.timedelta(
+                hours=(ref_hour.hour % 3) + 6
+            )
+            current_hrrr_hour = int(
+                (valid_time - current_hrrr_cycle).total_seconds() // 3600
+            )
 
         # Alaska extended AnA lookback BMI setup
-        elif(config_options.input_forcings[0] ==22):
-            current_hrrr_cycle = config_options.b_date_proc + pd.TimedeltaIndex(np.array([config_options.future_time-7200],dtype=float),'s')[0]
-            if(current_hrrr_cycle.hour in [0,1,2]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,18)
-            elif(current_hrrr_cycle.hour in [3,4,5]):
-                prev_day = current_hrrr_cycle - datetime.timedelta(days=1)
-                current_hrrr_cycle = datetime.datetime(prev_day.year,prev_day.month,prev_day.day,21)
-            elif(current_hrrr_cycle.hour in [6,7,8]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,0)
-            elif(current_hrrr_cycle.hour in [9,10,11]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,3)
-            elif(current_hrrr_cycle.hour in [12,13,14]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,6)
-            elif(current_hrrr_cycle.hour in [15,16,17]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,9)
-            elif(current_hrrr_cycle.hour in [18,19,20]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,12)
-            elif(current_hrrr_cycle.hour in [21,22,23]):
-                current_hrrr_cycle = datetime.datetime(current_hrrr_cycle.year,current_hrrr_cycle.month,current_hrrr_cycle.day,15)
-
-            if(current_hrrr_cycle.hour in [0,3,6,9,12,15,18,21]):
-                current_hrrr_hour = int(6)
-            elif(current_hrrr_cycle.hour in [1,4,7,10,13,16,19,22]):
-                current_hrrr_hour = int(7)
-            elif(current_hrrr_cycle.hour in [2,5,8,11,14,17,20,23]):
-                current_hrrr_hour = int(8)
+        elif config_options.input_forcings[0] == 22:
+            # Pick the covering 3-hourly cycle (6-8h prior) per valid hour (yields f06-f08).
+            # future_time is the end of the time step: 3600 s for the first, which processes b_date_proc.
+            valid_time = (
+                config_options.b_date_proc
+                + datetime.timedelta(seconds=float(config_options.future_time) - 3600)
+            ).replace(minute=0, second=0, microsecond=0)
+            current_hrrr_cycle = valid_time - datetime.timedelta(
+                hours=(valid_time.hour % 3) + 6
+            )
+            current_hrrr_hour = int(
+                (valid_time - current_hrrr_cycle).total_seconds() // 3600
+            )
 
         #if shift == 0:
         #    current_hrrr_cycle -= datetime.timedelta(hours=6)
@@ -911,32 +890,19 @@ def find_ak_hrrr_neighbors(input_forcings, config_options, d_current, mpi_config
         err_handler.check_program_status(config_options, mpi_config)
 
     else:
-        current_hrrr_cycle = config_options.current_fcst_cycle #- datetime.timedelta(seconds=input_forcings.userCycleOffset * 60.0)
-
-        # Map the native forecast hour to the shifted HRRR cycles
-        hrrr_cycle = (current_hrrr_cycle.hour // 3 * 3) - 3
-        if hrrr_cycle < 0:
-            hrrr_cycle += 24
-
-        # throw out the first 3 hours of the cycle
-        current_hrrr_hour = (current_hrrr_cycle.hour % 3) + 3
-
-        #current_hrrr_cycle -= datetime.timedelta(hours=current_hrrr_hour)
-
+        # The last 3-hourly cycle, less the user's offset. The operational NWM discards the first 3 hours
+        # of each cycle, with an offset of 180 minutes.
+        current_hrrr_cycle = config_options.current_fcst_cycle - \
+            datetime.timedelta(minutes=input_forcings.userCycleOffset)
+        current_hrrr_cycle -= datetime.timedelta(hours=current_hrrr_cycle.hour % 3)
 
         if current_hrrr_cycle.hour % 6 == 0:
             hrrr_horizon = 48
         else:
             hrrr_horizon = 18
 
-        # adjust horizon for this cycle
-        # max_hours = hrrr_horizon - current_hrrr_hour
-        # config_options.actual_output_steps = max_hours
-
         # Calculate the previous file to process.
-        min_since_last_output = (current_hrrr_hour * 60) % 60
-        if min_since_last_output == 0:
-            min_since_last_output = 60
+        min_since_last_output = 60
         prev_hrrr_date = d_current - datetime.timedelta(seconds=min_since_last_output * 60)
         input_forcings.fcst_date1 = prev_hrrr_date
         if min_since_last_output == 60:
@@ -1536,13 +1502,12 @@ def find_nam_nest_neighbors(input_forcings, config_options, d_current, mpi_confi
     err_handler.check_program_status(config_options, mpi_config)
 
     # Calculate the output forecast hours needed based on the prev/next dates.
-    dt_tmp = next_nam_nest_date - current_nam_nest_cycle
+    # An AnA step is for the hour at its start, a step before d_current: read the file valid then.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    dt_tmp = next_nam_nest_date - ana_shift - current_nam_nest_cycle
     next_nam_nest_forecast_hour = int(dt_tmp.days*24.0) + int(dt_tmp.seconds/3600.0)
-    #if config_options.ana_flag:
-    #    next_nam_nest_forecast_hour -= 1    # for analysis vs forecast
-
     input_forcings.fcst_hour2 = next_nam_nest_forecast_hour
-    dt_tmp = prev_nam_nest_date - current_nam_nest_cycle
+    dt_tmp = prev_nam_nest_date - ana_shift - current_nam_nest_cycle
     prev_nam_nest_forecast_hour = int(dt_tmp.days*24.0) + int(dt_tmp.seconds/3600.0)
 
     input_forcings.fcst_hour1 = prev_nam_nest_forecast_hour
@@ -1982,53 +1947,21 @@ def find_hourly_mrms_radar_neighbors(supplemental_precip, config_options, d_curr
     #supplemental_precip.pcp_date2 = next_mrms_date
     supplemental_precip.pcp_date2 = prev_mrms_date
 
-    # Calculate expected file paths.
+    # Calculate expected file paths, as the extraction stores them.
+    gz_ext = '' if supplemental_precip.fileType == NETCDF else '.gz'
+
+    def mrms_path(product, directory, date):
+        return f"{supplemental_precip.inDir}/{directory}/MRMS_{product}_{date.strftime('%Y%m%d-%H')}0000" \
+               f"{supplemental_precip.file_ext}{gz_ext}"
+
     if supplemental_precip.keyValue == 1:
-        tmp_file1 = supplemental_precip.inDir + "/RadarOnly_QPE/" + \
-            "MRMS_RadarOnly_QPE_01H_00.00_" + \
-            supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-            "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-            "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/RadarOnly_QPE/" + \
-            "MRMS_RadarOnly_QPE_01H_00.00_" + \
-            supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-            "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-            "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-
-    elif supplemental_precip.keyValue == 2:
-        tmp_file1 = supplemental_precip.inDir + "/GaugeCorr_QPE/" + \
-                   "GaugeCorr_QPE_01H_00.00_" + \
-                   supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                   "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                   "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/GaugeCorr_QPE/" + \
-                   "GaugeCorr_QPE_01H_00.00_" + \
-                   supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                   "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                   "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-
-    elif supplemental_precip.keyValue == 5 or supplemental_precip.keyValue == 6:
-        tmp_file1 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass1/" + \
-                    "MRMS_MultiSensor_QPE_01H_Pass1_00.00_" + \
-                    supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass2/" + \
-                    "MRMS_MultiSensor_QPE_01H_Pass2_00.00_" + \
-                    supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-    elif supplemental_precip.keyValue == 10:
-        tmp_file1 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass1/" + \
-                    "MultiSensor_QPE_01H_Pass1_00.00_" + \
-                    supplemental_precip.pcp_date1.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date1.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
-        tmp_file2 = supplemental_precip.inDir + "/MultiSensor_QPE_01H_Pass2/" + \
-                    "MultiSensor_QPE_01H_Pass2_00.00_" + \
-                    supplemental_precip.pcp_date2.strftime('%Y%m%d') + \
-                    "-" + supplemental_precip.pcp_date2.strftime('%H') + \
-                    "0000" + supplemental_precip.file_ext + ('.gz' if supplemental_precip.fileType != NETCDF else '')
+        product = "RadarOnly_QPE_01H_00.00"
+        tmp_file1, tmp_file2 = (mrms_path(product, f"CONUS/{product}/{date.strftime('%Y%m%d')}", date)
+                                for date in (supplemental_precip.pcp_date1, supplemental_precip.pcp_date2))
+    elif supplemental_precip.keyValue in [2, 5, 6, 10]:
+        tmp_file1, tmp_file2 = (mrms_path(product, product, date) for product, date in (
+            ("MultiSensor_QPE_01H_Pass1_00.00", supplemental_precip.pcp_date1),
+            ("MultiSensor_QPE_01H_Pass2_00.00", supplemental_precip.pcp_date2)))
     else:
         tmp_file1 = tmp_file2 = ""
 
@@ -2119,7 +2052,7 @@ def find_hourly_mrms_radar_neighbors(supplemental_precip, config_options, d_curr
 
     # Ensure we have the necessary new file
     if mpi_config.rank == 0:
-        if not os.path.isfile(supplemental_precip.file_in2) and (supplemental_precip.keyValue == 5 or supplemental_precip.keyValue == 6):
+        if not os.path.isfile(supplemental_precip.file_in2) and supplemental_precip.keyValue in [2, 5, 6, 10]:
             config_options.statusMsg = "MRMS file {} not found, will attempt to use {} instead.".format(
                     supplemental_precip.file_in2, supplemental_precip.file_in1)
             err_handler.log_warning(config_options, mpi_config)
@@ -2991,6 +2924,10 @@ def find_hourly_nbm_neighbors(supplemental_precip, config_options, d_current, mp
         240: 360
     }
 
+    # An AnA step is for the hour at its start, a step before d_current: read f001 of the cycle before it.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    d_current = d_current - ana_shift
+
     # First we need to find the nearest previous and next hour, which is
     # the previous/next NBM files we will be using.
     current_yr = d_current.year
@@ -3000,7 +2937,7 @@ def find_hourly_nbm_neighbors(supplemental_precip, config_options, d_current, mp
     current_min = d_current.minute
 
     # First find the current NBM forecast cycle that we are using.
-    current_nbm_cycle = config_options.current_fcst_cycle - \
+    current_nbm_cycle = config_options.current_fcst_cycle - ana_shift - \
         datetime.timedelta(seconds=supplemental_precip.userCycleOffset * 60.0)
 
     # if Alaska SR, shift to previous cycle and add 3 hours to forecast ('f') if using all NBM precip
@@ -3326,6 +3263,26 @@ def find_hourly_mrms_precip_flag(supplemental_precip, config_options, d_current,
                 supplemental_precip.regridded_precip2[:] = config_options.globalNdv
 
 
+def find_input_file(input_forcings, cycle, forecast_hour):
+    """
+    Function to find the file of a RAP or HRRR cycle and forecast hour, in its dated directory or the
+    conus directory in that, or, for sub-hourly HRRR, the subhourly directory.
+    :param input_forcings:
+    :param cycle:
+    :param forecast_hour:
+    :return: The path of the file. If there is none, the pattern looked for, which is no existing file.
+    """
+    name = f"*{cycle.strftime('%H')}z*{str(forecast_hour).zfill(2)}.grib2"
+    directory = f"{input_forcings.inDir}/*.{cycle.strftime('%Y%m%d')}"
+    subdirectory = "subhourly" if 0 < input_forcings.cycleFreq < 60 else "conus"
+    files = sorted(glob.glob(f"{directory}/{name}") + glob.glob(f"{directory}/{subdirectory}/{name}"))
+    if not files:
+        return f"{directory}/{name}"
+    # The RAP 13 km grid has two files per forecast hour: bgrb, with every field used here, and pgrb,
+    # without the radiation.
+    return next((path for path in files if "pgrb" not in os.path.basename(path)), files[0])
+
+
 def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     """
     Function to calculate the previous and after custom freq input cycles based on the current timestep.
@@ -3344,7 +3301,7 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     # First find the current input forecast cycle that we are using.
     ana_offset = 1 if config_options.ana_flag else 0
     current_input_cycle = config_options.current_fcst_cycle - datetime.timedelta(
-        seconds=(ana_offset + input_forcings.userCycleOffset) * 60.0 * 60)
+        hours=ana_offset, minutes=input_forcings.userCycleOffset)
     input_horizon = input_forcings.forecast_horizons[current_input_cycle.hour]
 
     # If the user has specified a forcing horizon that is greater than what is available
@@ -3372,52 +3329,34 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
         min_until_next_output = input_forcings.cycleFreq - min_since_last_output
     next_input_date = d_current + datetime.timedelta(seconds=min_until_next_output * 60)
     input_forcings.fcst_date2 = next_input_date
-    dt_tmp = next_input_date - current_input_cycle
+    # An AnA step is for the hour at its start, a step before d_current: read the file valid then.
+    ana_shift = datetime.timedelta(minutes=config_options.output_freq if config_options.ana_flag else 0)
+    dt_tmp = next_input_date - ana_shift - current_input_cycle
     next_input_forecast_hour = int(dt_tmp.days * 24.0) + int(dt_tmp.seconds / 3600.0)
     input_forcings.fcst_hour2 = next_input_forecast_hour
     if next_input_forecast_hour == 0:
         next_input_forecast_hour = 1
-    hr_flag = 0
-
+    # A sub-hourly file has the fields of the hour that ends at its forecast hour: f02, minutes 75 to 120.
     if 0 < input_forcings.cycleFreq % 60 < 60:
-        if(next_input_forecast_hour>1 and next_input_date.minute == 0):
-            next_input_forecast_hour = next_input_forecast_hour - 1
-            hr_flag = 1
-        if(int(dt_tmp.seconds / 60.0)%60 == 0) and hr_flag == 1:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / (60.0 * (next_input_forecast_hour+1)))
-        elif(int(dt_tmp.seconds / 60.0)%60 == 0) and next_input_forecast_hour == 1:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / (60.0 * next_input_forecast_hour))
-        else:
-            next_input_forecast_min = (next_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / 60.0)%60
-        input_forcings.fcst_min2 = next_input_forecast_min
-    dt_tmp = prev_input_date - current_input_cycle
+        input_forcings.fcst_min2 = int(dt_tmp.total_seconds() // 60)
+        next_input_forecast_hour = max(math.ceil(input_forcings.fcst_min2 / 60), 1)
+    dt_tmp = prev_input_date - ana_shift - current_input_cycle
     prev_input_forecast_hour = int(dt_tmp.days * 24.0) + int(dt_tmp.seconds / 3600.0)
     input_forcings.fcst_hour1 = prev_input_forecast_hour
     if prev_input_forecast_hour == 0:
         prev_input_forecast_hour = 1
     if 0 < input_forcings.cycleFreq % 60 < 60:
-        prev_input_forecast_min = (prev_input_forecast_hour - 1) * 60 + int(dt_tmp.seconds / 60.0)%60
-        input_forcings.fcst_min1 = prev_input_forecast_min
+        input_forcings.fcst_min1 = int(dt_tmp.total_seconds() // 60)
+        prev_input_forecast_hour = max(math.ceil(input_forcings.fcst_min1 / 60), 1)
 
     err_handler.check_program_status(config_options, mpi_config)
     # Calculate expected file paths.
-    
-
-    pattern1 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/*{current_input_cycle.strftime('%H')}z*{str(prev_input_forecast_hour).zfill(2)}.grib2"
-    pattern2 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/conus/*{current_input_cycle.strftime('%H')}z*{str(prev_input_forecast_hour).zfill(2)}.grib2"
-
-    files1 = glob.glob(pattern1) + glob.glob(pattern2)
-    tmp_file1 = files1[0]
+    tmp_file1 = find_input_file(input_forcings, current_input_cycle, prev_input_forecast_hour)
     if mpi_config.rank == 0:
         config_options.statusMsg = "Previous input file being used: " + tmp_file1
         err_handler.log_msg(config_options, mpi_config)
 
-    pattern1 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/*{current_input_cycle.strftime('%H')}z*{str(next_input_forecast_hour).zfill(2)}.grib2"
-    pattern2 = f"{input_forcings.inDir}/*.{current_input_cycle.strftime('%Y%m%d')}/conus/*{current_input_cycle.strftime('%H')}z*{str(next_input_forecast_hour).zfill(2)}.grib2"
-
-    files2 = glob.glob(pattern1) + glob.glob(pattern2)
-
-    tmp_file2 = files2[0]
+    tmp_file2 = find_input_file(input_forcings, current_input_cycle, next_input_forecast_hour)
     if mpi_config.rank == 0:
         if mpi_config.rank == 0:
             config_options.statusMsg = "Next input file being used: " + tmp_file2
@@ -3488,9 +3427,9 @@ def find_input_neighbors(input_forcings, config_options, d_current, mpi_config):
     # If the file is missing, set the local slab of arrays to missing.
     if not os.path.exists(input_forcings.file_in2):
         if input_forcings.regridded_forcings2 is not None:
-            input_forcings.regridded_forcings2[:, :, :] = config_options.globalNdv
+            input_forcings.regridded_forcings2[...] = config_options.globalNdv
             if(config_options.grid_type == "unstructured"):
-                input_forcings.regridded_forcings2_elem[:, :, :] = config_options.globalNdv
+                input_forcings.regridded_forcings2_elem[...] = config_options.globalNdv
 
 
 def find_custom_freq_neighbors(supplemental_precip, config_options, d_current, mpi_config):

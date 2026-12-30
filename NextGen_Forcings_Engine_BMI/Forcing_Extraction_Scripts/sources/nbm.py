@@ -38,12 +38,15 @@ class NBMDownloader(_NBMBase):
     """Downloader for NBM core forecasts (GRIB2)."""
 
     def should_process_hour(self, d_start):
-        return d_start.hour in [0, 6, 12, 18]
+        # Alaska short range forecasts read the cycle 3 hours before theirs, which is every 3 hours.
+        return d_start.hour % (3 if self.region is Region.ALASKA else 6) == 0
 
-    def get_download_targets(self, _):
+    def get_download_targets(self, d_start):
         hourly = range(1, 37)
-        every_3h = range(39, 193, 3)
-        every_6h = range(198, 265, 6)
+        # Later files are for 00, 03, ... 21Z, and then for 00, 06, 12 and 18Z.
+        last_3h = 192 - d_start.hour % 6
+        every_3h = range(39, last_3h + 1, 3)
+        every_6h = range(last_3h + 6, 265, 6)
         return list(hourly) + list(every_3h) + list(every_6h)
 
 

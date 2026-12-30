@@ -41,27 +41,6 @@ STUBBED_PACKAGES = ("ESMF", "esmpy", "dask", "dask.delayed", "mpi4py", "mpi4py.f
 #: Known disagreements: the reason, the tests it fails (as named in the calls of parameters() below), and
 #: patterns of the configurations, with the product for the tests of products.
 EXPECTED_FAILURES = [
-    ("Alaska AnA and extended AnA: engine and extraction use other HRRR files than operations, and than each other",
-     "time download cycle", ["Alaska/*/HRRR/AnA", "Alaska/*/HRRR/ExtAnA"]),
-    ("HRRR/ExtAnA is not downloaded", "label time download cycle", ["Alaska/extended_AnA/*"]),
-    ("Alaska AnA times are set two hours before the end of a step, not one", "label time download",
-     ["Alaska/AnA/*", "Alaska/extended_AnA/*"]),
-    ("CONUS AnA looks for RAP and HRRR files valid an hour late, which are not downloaded, and stops",
-     "label time download cycle rap", ["CONUS/extended_AnA/*"]),
-    ("Hawaii and Puerto Rico AnA read NAM files valid an hour late", "time", ["*/extended_AnA/*/NAMNest"]),
-    ("either of the two RAP files is read, and only one has radiation", "rap", ["CONUS/*/RAP"]),
-    ("15-minute HRRR is stored in subhourly/, which the engine does not search, and it stops",
-     "label time download cycle rap", ["CONUS/HRRR_15min/*"]),
-    ("the extended AnA is not of an operational cycle", "operations", [
-        "Alaska/extended_AnA/*", "CONUS/extended_AnA/gridded_test", "CONUS/extended_AnA/hydrofabric",
-        "CONUS/extended_AnA/unstructured"]),
-    ("only f01-f06 of the NAM cycle covering each hour are downloaded for AnA", "download", ["*/extended_AnA/*/NAMNest"]),
-    ("MRMS is stored in MultiSensor_QPE_01H_Pass2_00.00, and read from MultiSensor_QPE_01H_Pass2", "download",
-     ["*/MRMSMultiSensor"]),
-    ("Alaska short range reads HRRR and NBM of its own cycle, not of the one 3 hours before", "cycle",
-     ["Alaska/Short_Range/*"]),
-    ("Alaska short range is 48 hours long; the 06Z cycle is 15 hours long", "operations", ["Alaska/Short_Range/*"]),
-    ("Alaska medium range is 16 days long, not 10", "operations", ["Alaska/Medium_Range/*"]),
 ]
 
 
@@ -155,7 +134,7 @@ def run_engine(engine, data, files):
         inputs = list(engine.forcingInputMod.initDict(options, geo, mpi).items())
         supp = list(engine.suppPrecipMod.initDict(options, geo).items()) if options.number_supp_pcp else []
         for _, product in inputs + supp:
-            stub_regridding(product)
+            stub_regridding(product, options.grid_type == "gridded")
 
         for check in ("isfile", "exists"):
             patch.setattr(engine.time_handling.os.path, check, lambda path: path in files)
@@ -167,7 +146,7 @@ def run_engine(engine, data, files):
         seconds = data.get("time_step_seconds", 3600)
         count = options.nFcsts if options.ana_flag else options.cycle_length_minutes * 60 // seconds
         end = parse_time(data["RefcstBDateProc"])
-        first = end - (count - 1) * HOUR if options.ana_flag else end + dt.timedelta(seconds=seconds)
+        first = end.replace(minute=0) - (count - 1) * HOUR if options.ana_flag else end + dt.timedelta(seconds=seconds)
         steps = []
         for i in range(count):  # BMI update(): the time is advanced, then the step is run
             engine.model.NWMv3_Forcing_Engine_model().run(
@@ -178,15 +157,16 @@ def run_engine(engine, data, files):
         return steps
 
 
-def stub_regridding(product):
-    """Have a product's regridding only make the arrays that later lookups copy."""
-    zeros = np.zeros((9, 1, 1))
+def stub_regridding(product, gridded):
+    """Have a product's regridding only make the arrays that later lookups copy or fill, of one point."""
+    point = (1, 1) if gridded else (1,)
+    shapes = {"regridded_forcings": (9, *point), "regridded_precip": point, "regridded_rqi": point,
+              "globalPcpRate": (1, 1), "coarse_input_forcings": (9, 1, 1)}
 
     def regrid(*_):
-        for name in ("regridded_forcings1", "regridded_forcings2", "regridded_precip1", "regridded_precip2", "globalPcpRate1",
-                     "globalPcpRate2", "coarse_input_forcings1", "coarse_input_forcings2", "regridded_rqi1", "regridded_rqi2"):
-            for suffix in ("", "_elem"):
-                setattr(product, name + suffix, zeros.copy())
+        for name, shape in shapes.items():
+            for suffix in ("1", "2", "1_elem", "2_elem"):
+                setattr(product, name + suffix, np.zeros(shape))
 
     product.regrid_inputs = regrid
     product.temporal_interpolate_inputs = lambda *_: None
@@ -378,6 +358,77 @@ def test_opened_file_is_downloaded(results, path, product):
             if not any(matches(file, opened.replace("%FIELD%", "*")) for file in files):
                 missing[opened] = f"{step.time:%d/%H:%M}"
     assert missing == {}
+
+
+@pytest.mark.parametrize("name,look_back", [
+    ("Alaska/AnA", 120), ("Alaska/AnA", 180), ("Alaska/AnA", 240), ("Alaska/AnA", 1680),
+    ("Alaska/extended_AnA", 1440), ("Alaska/extended_AnA", 1920),
+])
+@pytest.mark.parametrize("minute", [0, 30])
+def test_alaska_ana_of_other_windows(engine, name, look_back, minute):
+    """Runs of another LookBack, or that do not end on the hour, open downloaded HRRR files valid at each step."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric")))
+    for hour in range(24):
+        run = data | {"LookBack": look_back, "RefcstBDateProc": f"20230927{hour:02d}{minute:02d}"}
+        files = downloads(run)
+        steps = run_engine(engine, run, files)
+        assert steps and [valid_time(step.opened[0]) for step in steps] == [step.time for step in steps]
+        assert {step.opened[0] for step in steps} <= files
+
+
+@pytest.mark.parametrize("name,offset,horizon", [
+    ("CONUS/Short_Range", 60, 1020), ("CONUS/Medium_Range", 360, 14400), ("CONUS/Long_Range", 360, 2880),
+    ("CONUS/HRRR_15min", 60, 720),
+])
+def test_forecast_input_offsets(engine, name, offset, horizon):
+    """ForecastInputOffsets is in minutes: the input files are of the cycle that long before the run's."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric")))
+    data |= {key: [value] * len(data["InputForcings"]) for key, value in (
+        ("ForecastInputOffsets", offset), ("ForecastInputHorizons", horizon))}
+    files = downloads(data)
+    steps = run_engine(engine, data, files)
+    opened = {path for step in steps for path in step.opened}
+    assert opened <= files
+    assert all(valid_time(step.opened[0]) - step.time < interval(step.opened[0]) for step in steps)
+    cycle = parse_time(data["RefcstBDateProc"]) - dt.timedelta(minutes=offset)
+    assert all(re.search(rf"\.{cycle:%Y%m%d}/.*(\.t{cycle:%H}z\.|\.{cycle:%Y%m%d%H}\.)", path) for path in opened)
+
+
+def test_quarter_hour_steps_of_subhourly_hrrr(engine):
+    """With a step for each quarter of an hour, each reads the field of its own time."""
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == "CONUS/HRRR_15min/hydrofabric")))
+    files = downloads(data)
+    steps = run_engine(engine, data | {"time_step_seconds": 900}, files)
+    start, hrrr = parse_time(data["RefcstBDateProc"]), data["InputForcings"].index("HRRRSubhourly")
+    assert [step.minutes[hrrr] for step in steps] == [15 * (i + 1) for i in range(48)]
+    assert [step.label for step in steps] == [start + dt.timedelta(minutes=step.minutes[hrrr]) for step in steps]
+    assert [cycle_and_lead(step.opened[hrrr])[1] for step in steps] == [i // 4 + 1 for i in range(48)]
+    assert {step.opened[hrrr] for step in steps} <= files
+
+
+@pytest.mark.parametrize("name,precipitation", [
+    ("CONUS/extended_AnA", "MRMSRadarOnly"), ("CONUS/extended_AnA", "MRMSMultiSensor"), ("Alaska/AnA", "MRMSMultiSensor"),
+    ("CONUS/extended_AnA", "NBM"), ("Alaska/AnA", "NBM"),
+])
+def test_ana_with_other_precipitation(engine, name, precipitation):
+    """Precipitation products of AnA runs that no shipped configuration has."""
+    data = configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"{name}/hydrofabric"))
+    data = in_directories(data | {"SuppPcp": [precipitation], "SuppPcpDirectories": ["/x"]})
+    files = downloads(data)
+    steps = run_engine(engine, data, files)
+    assert [valid_time(step.opened[-1]) for step in steps] == [step.time for step in steps]
+    assert {step.opened[-1] for step in steps} <= files
+
+
+@pytest.mark.parametrize("grid", ["gridded_test", "hydrofabric", "unstructured"])
+def test_missing_rap_and_hrrr_files_are_named(engine, monkeypatch, grid):
+    """Without the files, the engine names those it expects, and goes on where they are not mandatory."""
+    errors = []
+    monkeypatch.setattr(engine.err_handler, "log_critical", lambda options, _: errors.append(options.errMsg))
+    data = in_directories(configuration(next(p for p in SHIPPED_CONFIGS if config_id(p) == f"CONUS/extended_AnA/{grid}")))
+    assert len(run_engine(engine, data | {"InputMandatory": [0, 0]}, set())) == 28 and errors == []
+    run_engine(engine, data | {"InputMandatory": [1, 1]}, set())
+    assert errors[0] == "Expected input file: /0/*.20230821/*12z*01.grib2 not found."
 
 
 @pytest.mark.parametrize("path,product", [p for p in parameters("rap", products=True) if p.id.endswith("/RAP")])

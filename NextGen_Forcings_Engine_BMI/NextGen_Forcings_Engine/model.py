@@ -75,17 +75,12 @@ class NWMv3_Forcing_Engine_model():
 
         # Calculate current time stamp based on operational configuration
         if (ConfigOptions.ana_flag):
-            # If we're in an AnA configuration, then must offset the BMI future
-            # timestamp to account for the "lookback" period being properly iterated
-            # over between 3-28 hour look back time period and operation configuration
-            if(ConfigOptions.input_forcings[0] ==20 or ConfigOptions.input_forcings[0] ==22):
-                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)
-                ConfigOptions.current_time = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)
-                ConfigOptions.future_time = future_time
-            # Puerto Rico/Hawaii AnA operational configuration lookback based on 6-hourly forecast cycles
-            else:
-                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-3600)
-                ConfigOptions.current_time = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-3600)
+            # future_time is the end of the step: 3600 s for the first one, which is for b_date_proc,
+            # the first hour of the lookback period. This applies to every domain.
+            ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-3600)
+            ConfigOptions.current_time = ConfigOptions.current_fcst_cycle
+            # Read by find_ak_hrrr_neighbors
+            ConfigOptions.future_time = future_time
         else:
             ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc
             ConfigOptions.current_time = pd.Timestamp(ConfigOptions.b_date_proc) + datetime.timedelta(seconds=future_time)

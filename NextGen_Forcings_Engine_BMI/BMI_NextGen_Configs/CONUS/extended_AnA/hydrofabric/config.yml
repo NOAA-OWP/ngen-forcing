@@ -14,8 +14,8 @@ ScratchDir: "./Unit_Test_Output/extended_AnA"
 compressOutput: 0
 floatOutput: 0
 AnAFlag: 1
-LookBack : 1740
-RefcstBDateProc: "202308221500"
+LookBack : 1680
+RefcstBDateProc: "202308221600"
 ForecastFrequency: 60
 ForecastShift: 0
 ForecastInputHorizons: [60, 60]

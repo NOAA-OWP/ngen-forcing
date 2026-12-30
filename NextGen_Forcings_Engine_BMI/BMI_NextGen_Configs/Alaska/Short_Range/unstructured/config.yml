@@ -17,10 +17,10 @@ floatOutput: 0
 AnAFlag: 0
 LookBack : -9999
 RefcstBDateProc: "202309260600"
-ForecastFrequency: 60
+ForecastFrequency: 180
 ForecastShift: 0
-ForecastInputHorizons: [2880]
-ForecastInputOffsets: [0]
+ForecastInputHorizons: [900]
+ForecastInputOffsets: [180]
 GeogridIn: "./NextGen_Domains/unstructured/SCHISM_Alaska_ESMF_Mesh.nc"
 SpatialMetaIn: ""
 GRID_TYPE: "unstructured"

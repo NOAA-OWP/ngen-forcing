@@ -66,7 +66,7 @@ class DataSource(_Named):
     Name of a data source (model, analysis or observation product), independent of region.
 
     The downloaders in ``Forcing_Extraction_Scripts/sources/`` are named by these, followed by the
-    run mode of a variant for Analysis and Assimilation runs (``HRRRAnA``).
+    run mode of a variant for Analysis and Assimilation runs (``HRRRAnA``, ``HRRRExtAnA``).
     """
 
     @classmethod
@@ -106,9 +106,9 @@ class Variant(_Named):
     GFS_0P25 = "0p25"
     #: Radiation fields only.
     RADIATION_ONLY = "RadiationOnly"
-    #: Alaska Analysis and Assimilation: forecast hours of the cycle before the run's start.
+    #: Alaska Analysis and Assimilation: forecast hours 4-8, of one cycle 6-8 hours before the run's end.
     ANA = "AnA"
-    #: Alaska extended Analysis and Assimilation: forecast hours 5-8 of earlier cycles.
+    #: Alaska extended Analysis and Assimilation: forecast hours 6-8, of the cycle 6-8 hours before each hour.
     EXT_ANA = "ExtAnA"
     #: Sub-hourly precipitation rate, bias-corrected with hourly MRMS MultiSensor QPE.
     SUBHOURLY_CYCLING = "SubhourlyCycling"

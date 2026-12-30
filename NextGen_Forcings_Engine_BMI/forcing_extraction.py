@@ -4,6 +4,7 @@ import argparse
 import logging
 import math
 import sys
+import typing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -82,6 +83,7 @@ ANA_PRODUCTS: tuple[ForcingProduct, ...] = (
     _input("NAMNest", PUERTO_RICO),
     _input("HRRR", ALASKA),
     _input("HRRR/AnA", ALASKA),
+    _input("HRRR/ExtAnA", ALASKA),
     _input("NBM", CONUS),
     _input("HRRRSubhourly", CONUS),
     _supp("MRMSRadarOnly", CONUS),
@@ -111,6 +113,8 @@ SECOND_DIR_SRC: dict[ForcingProduct, tuple[Downloader, str]] = {
 #: published by MRMS). A configuration naming them is not an error; they are left out of the downloads.
 SUPPLIED_LOCALLY: frozenset[DataSource] = frozenset({DataSource.CUSTOM_HOURLY, DataSource.MRMS_LIQUID_WATER_FRACTION})
 
+HRRR_ALASKA = _input("HRRR", ALASKA)
+NBM_ALASKA = _supp("NBM", ALASKA)
 #: Hourly MRMS MultiSensor QPE, which sub-hourly MRMS cycling also needs for bias correction.
 HOURLY_MRMS = _supp("MRMSMultiSensor", CONUS)
 
@@ -127,6 +131,8 @@ class ExtractionJob:
     local_layout: str | None = None
     #: The product's InputMandatory or SuppPcpMandatory value: whether the engine stops without its files.
     mandatory: bool = True
+    #: The product's ForecastInputOffsets or SuppPcpInputOffsets value, in minutes.
+    offset: int = 0
 
     @property
     def label(self) -> str:
@@ -155,6 +161,11 @@ def build_jobs(cfg: ForcingExtractionConfig) -> list[ExtractionJob]:
     return jobs
 
 
+def _offset(offsets: list[int] | None, i: int) -> int:
+    """The offset of product ``i``: 0 if the configuration gives none for it."""
+    return offsets[i] if offsets is not None and i < len(offsets) else 0
+
+
 def _mandatory(flags: list[int] | None, i: int) -> bool:
     """Whether product ``i`` is mandatory: its flag is 1, or the configuration gives none for it."""
     return flags is None or i >= len(flags) or flags[i] != 0
@@ -168,7 +179,7 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
     jobs: list[ExtractionJob] = []
 
     def add(product: ForcingProduct, out_dir: str, horizon: int | None, mandatory: bool,
-            downloader: Downloader | None = None, local_layout: str | None = None) -> None:
+            downloader: Downloader | None = None, local_layout: str | None = None, offset: int = 0) -> None:
         if downloader is None and product in products:
             downloader = sources.downloader_for(product, ana)
         if downloader is None and product.source in SUPPLIED_LOCALLY:
@@ -194,13 +205,13 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
                 problems.append(f"{product.key} {product.name or product.number} is not tied to a region "
                                 "and the configuration has no Region.")
                 return
-        jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout, mandatory))
+        jobs.append(ExtractionJob(product, downloader, region, out_dir, horizon, local_layout, mandatory, offset))
 
     if len(cfg.input_force_dirs) < len(cfg.input_forcings):
         raise ValueError("InputForcingDirectories must have one entry per InputForcings value.")
     for i, product in enumerate(cfg.input_forcings):
         add(product, cfg.input_force_dirs[i], horizons[i] if i < len(horizons) else None,
-            _mandatory(cfg.input_mandatory, i))
+            _mandatory(cfg.input_mandatory, i), offset=_offset(cfg.fcst_input_offsets, i))
 
     supp = list(cfg.supp_precip_forcings)
     if not supp:
@@ -234,8 +245,38 @@ def _collect_jobs(cfg: ForcingExtractionConfig, problems: list[str]) -> list[Ext
             add(HOURLY_MRMS, f"{out_dir}/MRMS_Hourly", supp_horizon, mandatory,
                 local_layout=sources.MRMSMultiSensorDownloader.LAYOUT_DATED)
         else:
-            add(product, out_dir, supp_horizon, mandatory)
+            add(product, out_dir, supp_horizon, mandatory, offset=_offset(cfg.supp_input_offsets, i))
     return jobs
+
+
+#: Sources of which a forecast run reads an earlier cycle, by the product's offset (core/time_handling.py).
+OFFSET_SOURCES: frozenset[DataSource] = frozenset({
+    DataSource.CFSV2, DataSource.GFS, DataSource.HRRR, DataSource.HRRR_SUBHOURLY, DataSource.NAM_NEST, DataSource.NBM, DataSource.RAP})
+
+
+def forecast_cycle(cfg: ForcingExtractionConfig, job: ExtractionJob) -> datetime:
+    """The cycle of a product that the engine reads in a forecast run."""
+    cycle = cfg.b_date_proc - timedelta(minutes=job.offset if job.product.source in OFFSET_SOURCES else 0)
+    if job.product == HRRR_ALASKA:
+        cycle -= timedelta(hours=cycle.hour % 3)
+    elif job.product == NBM_ALASKA and cfg.fcst_freq == 180:
+        cycle -= timedelta(hours=3)
+    return cycle
+
+
+def engine_ana_begin(cfg: ForcingExtractionConfig) -> datetime:
+    """The engine's b_date_proc for an AnA run: core/time_handling.py calculate_lookback_window."""
+    d_lookback = cfg.b_date_proc - timedelta(minutes=cfg.look_back - cfg.output_freq)
+    step = math.ceil((d_lookback.hour * 60 + d_lookback.minute) / cfg.fcst_freq)
+    begin = datetime(d_lookback.year, d_lookback.month, d_lookback.day) + timedelta(minutes=cfg.fcst_freq * step)
+    return begin + timedelta(minutes=cfg.fcst_shift) if cfg.fcst_shift > 0 else begin
+
+
+def engine_ana_steps(cfg: ForcingExtractionConfig) -> tuple[datetime, int]:
+    """The first hour an AnA run processes, and how many (hourly) steps it takes."""
+    begin = engine_ana_begin(cfg)
+    span = cfg.b_date_proc - begin
+    return begin, math.floor((span.days * 1440 + span.seconds / 60) / cfg.fcst_freq) + 1
 
 
 def validate(cfg: ForcingExtractionConfig) -> None:
@@ -259,9 +300,12 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
     refcstbdate: datetime = cfg.b_date_proc
     if cfg.ana_flag == 0:
         look_back_hours = 1
-        start_time = refcstbdate + timedelta(hours=1)
+        cycle = forecast_cycle(cfg, job)
+        start_time = cycle + timedelta(hours=1)
         subhourly_avg = False
-        max_forecast_hour = math.ceil(job.horizon_minutes / 60) if job.horizon_minutes else None
+        # The horizon is from RefcstBDateProc.
+        max_forecast_hour = (math.ceil((refcstbdate - cycle) / timedelta(hours=1) + job.horizon_minutes / 60)
+                             if job.horizon_minutes else None)
     else:
         look_back_hours = int(cfg.look_back / 60) + 1
         # Sub-hourly MRMS cycling averages sub-hourly rates into hours, and needs an hour more of both.
@@ -273,8 +317,13 @@ def make_downloader(cfg: ForcingExtractionConfig, job: ExtractionJob) -> Forecas
         start_time = refcstbdate + timedelta(hours=1) + job.downloader.ana_window_shift
         max_forecast_hour = None
 
+    options: dict[str, typing.Any] = {"local_layout": job.local_layout} if job.local_layout is not None else {}
+    if cfg.ana_flag == 1 and job.downloader.takes_processed_hours(job.region):
+        # Alaska HRRR and the NAM nests: their downloaders take the hours the run processes as their window.
+        begin, look_back_hours = engine_ana_steps(cfg)
+        start_time = begin + timedelta(hours=look_back_hours)
+
     ens_number = cfg.cfsv2EnsMember
-    options = {"local_layout": job.local_layout} if job.local_layout is not None else {}
     return job.downloader(
         region=job.region,
         out_dir=job.out_dir,
