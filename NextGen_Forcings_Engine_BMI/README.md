@@ -37,7 +37,7 @@
   • export WGRIB2=/pathway/to/executable (or compile your anaconda environment with pywgrib2_s python module using instructions here https://www.cpc.ncep.noaa.gov/products/wesley/wgrib2/pywgrib2_s_install.html)
 
 7. Install a new Python environment to link the intel (if you've just compiled wgrib2 executable, reload your compiler pathways as shown here export FC=mpiifort, export CXX=mpiicpc, export CC=mpiicc):
-  • conda create -n ngen_engine -c conda-forge python numpy pandas bmipy pyyaml
+  • conda create -n ngen_engine -c conda-forge python numpy "pandas>=2.0,<3" bmipy pyyaml
   • conda activate ngen_engine (this will load the python and pip executables, which will be used to install Hera precompiled libraries).
 6.	Install mpi4py python libraries using pip install that will configure the mpi4py library to the Hera intel compilers:
   • pip install --no-cache-dir mpi4py”

@@ -7,6 +7,7 @@ import pytest
 
 from conftest import FakeRaw, FakeResponse, FakeServer
 from Forcing_Extraction_Scripts import check_server_behavior as csb
+from Forcing_Extraction_Scripts import probe_sources
 
 URL = "https://example.test/hrrr.t12z.wrfsfcf01.grib2"
 BODY = b"GRIB\x00\x00\x00\x02" + bytes(range(200))
@@ -104,6 +105,17 @@ def test_multipart_etag_is_reproduced():
     report = csb.check_url(URL, session, max_bytes=1 << 20)
     check = next(c for c in report.checks if c.name == "etag-md5")
     assert check.status == "pass" and "multipart" in check.detail
+
+
+def test_sources_not_read_over_http_are_skipped(capsys):
+    assert csb.main(["AORC", "ERA5"]) == 0
+    assert "AORC[CONUS] (skipped: " in capsys.readouterr().out
+
+
+def test_source_without_a_cycle_fails(monkeypatch, capsys):
+    monkeypatch.setattr(probe_sources, "pick_cycle", lambda *_: None)
+    assert csb.main(["HRRR[CONUS]"]) == 1
+    assert "HRRR[CONUS] (LookupError: " in capsys.readouterr().out
 
 
 def test_large_files_get_header_checks_only():

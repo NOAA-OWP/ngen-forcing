@@ -79,16 +79,16 @@ class NWMv3_Forcing_Engine_model():
             # timestamp to account for the "lookback" period being properly iterated
             # over between 3-28 hour look back time period and operation configuration
             if(ConfigOptions.input_forcings[0] ==20 or ConfigOptions.input_forcings[0] ==22):
-                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + pd.TimedeltaIndex(np.array([future_time-7200.0],dtype=float),'s')[0]
-                ConfigOptions.current_time = ConfigOptions.b_date_proc + pd.TimedeltaIndex(np.array([future_time-7200.],dtype=float),'s')[0]
+                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)
+                ConfigOptions.current_time = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-7200)
                 ConfigOptions.future_time = future_time
             # Puerto Rico/Hawaii AnA operational configuration lookback based on 6-hourly forecast cycles
             else:
-                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + pd.TimedeltaIndex(np.array([future_time-3600.0],dtype=float),'s')[0]
-                ConfigOptions.current_time = ConfigOptions.b_date_proc + pd.TimedeltaIndex(np.array([future_time-3600.0],dtype=float),'s')[0]
+                ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-3600)
+                ConfigOptions.current_time = ConfigOptions.b_date_proc + datetime.timedelta(seconds=future_time-3600)
         else:
             ConfigOptions.current_fcst_cycle = ConfigOptions.b_date_proc
-            ConfigOptions.current_time = pd.Timestamp(ConfigOptions.b_date_proc) + pd.TimedeltaIndex(np.array([future_time],dtype=float),'s')[0]
+            ConfigOptions.current_time = pd.Timestamp(ConfigOptions.b_date_proc) + datetime.timedelta(seconds=future_time)
 
         print("NextGen Forcings Engine processing meteorological forcings for BMI timestamp")
         print(ConfigOptions.current_time)
@@ -216,8 +216,8 @@ class NWMv3_Forcing_Engine_model():
                 else:
                     input_forcings = inputForcingMod[forceKey]
      
-                # Flag to indicate whether or not AORC/NWM Forcings AWS option is initialized
-                if(forceKey in [12,21,27] and ConfigOptions.aws == None):
+                # Every product reads files, unless the AWS option is initialized for AORC/NWM Forcings
+                if(forceKey not in [12,21,27] or ConfigOptions.aws == None):
                     # Calculate the previous and next input cycle files from the inputs.
                     input_forcings.calc_neighbor_files(ConfigOptions, OutputObj.outDate, MpiConfig)
                     err_handler.check_program_status(ConfigOptions, MpiConfig)

@@ -10,7 +10,7 @@ requires-python = ">= 3.8"
 dependencies = [
     "bmipy",
     "bokeh",
-    "pandas>=1.15",
+    "pandas>=2.0,<3",
     "netCDF4",
     "scipy",  
     "dask",

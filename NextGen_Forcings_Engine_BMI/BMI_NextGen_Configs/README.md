@@ -311,6 +311,10 @@ In AnA runs, this value is the offset from the available forecast and 00z. For e
 Specify whether the Supplemental Precips listed above are mandatory, or optional. This is important for layering contingencies if a product is missing, but forcing files are still desired. 0 - Not mandatory, 1 - Mandatory
 - Example- SuppPcpMandatory: [0, 0, 0]
 
+### SuppPcpMaxHours
+Optional. The last hour of a forecast for which Supplemental Precips are used, one value or the same value for each. Leave it out to use them for the whole forecast; NBM, for example, ends at hour 264.
+- Example- SuppPcpMaxHours: 264
+
 ### RqiMethod
 Optional RQI method for radar-based data. 0 - Do not use any RQI filtering. Use all radar-based estimates. 1 - Use hourly MRMS Radar Quality Index grids, 2 - Use NWM monthly climatology grids (NWM only!!!!)
 - Example- RqiMethod: 2

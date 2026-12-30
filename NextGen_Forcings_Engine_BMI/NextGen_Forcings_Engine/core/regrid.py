@@ -6,7 +6,7 @@ import os
 import sys
 import traceback
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 #from mpi4py.futures import MPIPoolExecutor
 from mpi4py.futures import MPICommExecutor
 #import mpi4py.util.pool as mpi_pool
@@ -8293,7 +8293,7 @@ def regrid_ndfd(input_forcings, config_options, wrf_hydro_geo_meta, mpi_config):
         # look to see if current time is in file:
         skip_file = np.ubyte(0)
         if mpi_config.rank == 0:
-            times = [datetime.utcfromtimestamp(t) for t in id_tmp['time'][:]]
+            times = [datetime.fromtimestamp(t, timezone.utc).replace(tzinfo=None) for t in id_tmp['time'][:]]
             if ndfd_var != "qpf":
                 if forecast_time > times[-1]+timedelta(hours=3):
                     config_options.statusMsg = f"Forecast time beyond NDFD range, skipping"

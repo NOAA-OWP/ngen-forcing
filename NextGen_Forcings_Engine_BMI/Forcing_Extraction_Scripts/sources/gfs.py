@@ -38,7 +38,7 @@ class GFSDownloader(ForecastDownloader):
 
     def build_file_url_and_name(self, d_start, forecast_hour, _):
         filename = f"gfs.t{d_start.strftime('%H')}z.sfluxgrbf{forecast_hour:03d}.grib2"
-        url = os.path.join(self.base_url, f"gfs.{d_start.strftime('%Y%m%d')}", d_start.strftime("%H"), "atmos", filename)
+        url = "/".join([self.base_url, f"gfs.{d_start.strftime('%Y%m%d')}", d_start.strftime("%H"), "atmos", filename])
         return url, filename
 
     @property

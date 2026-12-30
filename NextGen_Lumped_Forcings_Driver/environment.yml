@@ -6,7 +6,7 @@ channels:
 dependencies:
   - xarray
   - dask
-  - pandas
+  - pandas>=2.0,<3
   - python
   - netCDF4
   - pybind11

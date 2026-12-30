@@ -257,7 +257,9 @@ python -m pytest tests            # offline tests; upstream servers are simulate
 python -m pytest tests --live     # also probe every downloader, in every region, against its live upstream server
 ```
 
-The offline tests run on every pull request and on pushes to `master` (`.github/workflows/tests.yml`), with Python 3.11, 3.12 and 3.14. They need `requests` and `pyyaml`; those of the NetCDF and zarr formats are skipped without `xarray`, `netCDF4`, `zarr` and `s3fs`.
+The offline tests run on every pull request and on pushes to `master` (`.github/workflows/tests.yml`), with Python 3.11, 3.12 and 3.14. They need `requests` and `pyyaml`; those that run the engine are skipped without `numpy` and `pandas`, and those of the NetCDF and zarr formats without `xarray`, `netCDF4`, `zarr` and `s3fs`.
+
+`tests/test_engine_and_downloads.py` runs the engine's own configuration parsing, time stepping and file lookups for every shipped configuration, without ESMF, MPI or data. It checks that each step opens files that the extraction downloads, valid at the time of the step and of the cycle the operational NWM uses, and that the configuration is of an operational cycle. Known disagreements are listed in its `EXPECTED_FAILURES`; a change that resolves one must remove it from the list.
 
 The live probe can also be run on its own from `NextGen_Forcings_Engine_BMI/`. For each source and region it picks a recently published cycle, lists the files the downloader would fetch, and checks a sample of them with `HEAD` plus a ranged `GET` that must contain a GRIB2 message:
 

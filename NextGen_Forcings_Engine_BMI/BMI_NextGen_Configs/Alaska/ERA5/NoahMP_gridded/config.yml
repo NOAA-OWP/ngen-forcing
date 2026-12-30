@@ -8,8 +8,8 @@ InputForcingDirectories: ["/scratch2/NCEPDEV/ohd/Jason.Ducker/NWM_Forcing_Data/E
 InputForcingTypes: ["NETCDF"]
 InputMandatory: [1]
 OutputFrequency: 60
-OutputFrequency: 60
 SubOutputHour: 0
+SubOutFreq: 0
 ScratchDir: "./Unit_Test_Output/ERA5"
 Output: 0
 compressOutput: 0

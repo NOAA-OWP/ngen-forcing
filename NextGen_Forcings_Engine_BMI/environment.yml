@@ -6,7 +6,7 @@ channels:
 dependencies:
   - bmipy
   - bokeh
-  - pandas
+  - pandas>=2.0,<3
   - python
   - ruamel.yaml
   - netCDF4

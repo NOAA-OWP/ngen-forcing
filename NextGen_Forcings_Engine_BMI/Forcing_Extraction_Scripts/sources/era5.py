@@ -18,7 +18,13 @@ import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from Forcing_Extraction_Scripts.forecast_download_base import DataSource, DownloadError, Region, RunWindowDownloader
+from Forcing_Extraction_Scripts.forecast_download_base import (
+    DataSource,
+    DownloadError,
+    Region,
+    RunWindowDownloader,
+    utc_now,
+)
 
 __all__ = ["ERA5Downloader"]
 
@@ -102,7 +108,7 @@ class ERA5Downloader(RunWindowDownloader):
     def _head(self, url: str) -> typing.Mapping[str, str] | None:
         # The CDS has no cheap availability check; ERA5 is final about three months after the hour.
         _, last = self._span(url)
-        return {} if last < datetime.utcnow() - timedelta(days=5) else None
+        return {} if last < utc_now() - timedelta(days=5) else None
 
     def _requests(self, first: datetime, last: datetime) -> list[dict[str, typing.Any]]:
         """CDS requests for the days from ``first`` to ``last``, one per calendar month."""

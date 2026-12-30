@@ -60,7 +60,7 @@ class HiResWARWDownloader(ForecastDownloader):
 
     def build_file_url_and_name(self, d_current, forecast_hour, _=None):
         filename = f"hiresw.t{d_current.strftime('%H')}z.arw_2p5km.f{forecast_hour:02d}.{self.domain.tag}.grib2"
-        url = os.path.join(self.base_url, f"hiresw.{d_current.strftime('%Y%m%d')}", filename)
+        url = "/".join([self.base_url, f"hiresw.{d_current.strftime('%Y%m%d')}", filename])
         return url, filename
 
     @property
